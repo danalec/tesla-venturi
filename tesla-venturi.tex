@@ -101,7 +101,7 @@ Manuscript dated \today.}\\[0.2em]
 {\small DOI~\href{https://doi.org/10.5281/zenodo.25135908}{10.5281/zenodo.25135908}}\\[0.2em]
 {\small Repository:~\href{https://github.com/danalec/tesla-venturi}{\texttt{github.com/danalec/tesla-venturi}}}\\[0.2em]
 {\small Code:~\href{https://github.com/danalec/tanukijson}{\texttt{github.com/danalec/tanukijson}}
-(\texttt{v0.3.1} measurement snapshot; dual-licensed \texttt{AGPL-3.0-only} + commercial)}
+(\texttt{v0.3.1} dual-host snapshot; \texttt{v0.9.0} addendum in \Cref{app:v090}; dual-licensed \texttt{AGPL-3.0-only} + commercial)}
 \end{center}
 
 \vspace{0.8em}
@@ -157,6 +157,12 @@ core Lean~4 (zero \texttt{sorry}, no Mathlib) certify the nibble cover,
 all-or-nothing disjunctive 4-gram soundness, Subtree Vaulting depth immunity,
 vertical permutation invariance, and lossless schema lattice, and a
 five-question design calculus transfers both mechanisms to wider data systems.
+A clearly separated addendum (\Cref{prop:doc-reject,app:v090}) documents
+subsequent \texttt{tanukijson v0.9.0} extensions --- sound pre-Rule-0
+\texttt{TeslaDocReject}, \texttt{SharedBigram23}, AVX-512BW JSONC stripping,
+and late-strip NDJSON write clock-gating --- measured separately on bare-metal
+CachyOS at up to $45.0\times$ A/B speedup on monolithic JSONC and
+\textbf{1{,}795.19~GB/s} in hybrid \texttt{VenturiStore} queries.
 \end{abstract}
 
 \vspace{0.6em}
@@ -334,6 +340,8 @@ Stage-1 \texttt{M\_str} masking preserves brace depth and 64~B Subtree Vaulting 
   & correctness & proved (\Cref{thm:vault}; Lean \path{SubtreeVault.lean}) & a depth mismatch caused by string-interior braces, or a skip crossing $d_0$ \\
 Vertical columnar I/O is permutation-invariant while horizontal blocks hit $M/M$ hot under 1/block dispersion
   & invariant & proved (\Cref{thm:perm-inv,prop:lattice}; Lean \path{PermutationInvariance.lean}) & a row permutation altering $V_{\text{bytes}}$, or a 1-hit-per-block horizontal corpus pruning blocks \\
+Pre-Rule-0 \texttt{TeslaDocReject} soundly rejects JSON/JSONC documents lacking a guard-free literal and \texttt{\textbackslash}
+  & correctness & proved in prose (\Cref{prop:doc-reject}); implemented in \texttt{v0.9.0} & a matching JSON/JSONC document with zero \texttt{\textbackslash} bytes rejected before stripping \\
 \texttt{tesla} hits 589.93 / 550.92~GB/s (1T clustered) and 119.30 / 73.86~GB/s (MT raw), while collapsing to 51.20~MB read (781/782 hot) on unclustered 1/200
   & performance & measured (Host~A Win11 + Host~B CachyOS, \Cref{tab:tesla-main,tab:tesla-ablation}) & a parity-gated rerun on the same hardware violating the pruning or ablation effects \\
 \texttt{venturi} Tier~2 reads 0.05~MB (0.11\%) on uniform 1/200, Tier~1 MT \texttt{SUM} hits 33.98~GB/s (5.03$\times$ \texttt{simdjson}), Vault hits 4.04$\times$ Win11 (1.87$\times$ CachyOS), while 1T E2 hits only 1.15--1.27$\times$
@@ -417,6 +425,16 @@ T_{\text{tv-stat}}(R, B, s) = s\,\sigma_{\text{verify}}\, R + \frac{B}{\beta_{\t
 \end{equation}
 or zero $\sigma_{\text{verify}}$ altogether when \texttt{JsonMask::decides} is
 true for canonical schema-fixed literals (\path{count_decided_lines}).
+Equating \eqref{eq:twoterm} and \eqref{eq:twoterm-stateless} (with
+$\varepsilon_{\text{stat}} \approx \varepsilon_{\text{direct}}$ and
+$\bar{r} = B/R$) yields the stateless selectivity crossover where candidate
+verification offsets the faster mask scan:
+\begin{equation}
+\label{eq:sstar}
+s^* = \frac{\sigma_{\text{rec}} + \bar{r}\left(\beta_{\text{direct}}^{-1} - \beta_{\text{mask}}^{-1}\right)}{\sigma_{\text{verify}}} ,
+\end{equation}
+which places the empirical hand-off from stateless \texttt{JsonMask} to Venturi
+Tier~1 around $s^* \approx 14\%\text{--}25\%$ on short NDJSON records.
 
 \subsubsection{Prepared Tesla pack transport model}
 Under a prepared \texttt{.tnkp}/\texttt{.tvj} v2 pack store spanning $P$ packs and
@@ -665,10 +683,16 @@ the horizontal \textbf{Diodicity} $D_i = N_{\text{raw}} / N_{\text{admitted}} \g
   per-block 4-gram Bloom false positives yields the empirical \textbf{781 of
   782 blocks hot} (51.20~MB read).
   \item \textbf{Metadata Overhead Ratio ($\mu$):}
-  $\mu_{\text{tv-doc}} = 96 / \bar{r}$ vs.\ $\mu_{\text{venturi}} = \text{catalog bytes}/B$.
-  On 400{,}000 short records, $\mu_{\text{tv-doc}} = 38.40/51.21 = \mathbf{75.0\%}$,
-  whereas $\mu_{\text{venturi}} = 28.89\text{ KB}/46.40\text{ MB} = \mathbf{0.062\%}$
-  --- an overhead reduction exceeding $1{,}200\times$.
+  $\mu_{\text{tv-doc}} = 96 / \bar{r}$ vs.\ the closed-form stripe bound
+  $\mu_{\text{venturi}} = (C \cdot m_{\text{col}})/(S_{\text{rows}} \cdot \bar{r})$
+  (empirically, $\text{catalog bytes}/B$). At $\bar{r}=128$~B, $S_{\text{rows}}=4{,}096$,
+  $C=8$ columns, and $m_{\text{col}}=32$~B per descriptor, the analytical bound
+  gives $0.049\%$ ($1{,}536\times$ below $\mu_{\text{tv-doc}}=75.0\%$). On the
+  measured 400{,}000-record corpus (\texttt{DEFAULT\_STRIPE\_ROWS = 16{,}384}
+  with variable \texttt{DictStr}/\texttt{RawStr}/\texttt{JsonSig512}
+  descriptors), $\mu_{\text{tv-doc}} = 38.40/51.21 = \mathbf{75.0\%}$ vs.\
+  $\mu_{\text{venturi}} = 28.89\text{ KB}/46.40\text{ MB} = \mathbf{0.062\%}$
+  --- an empirical overhead reduction exceeding $1{,}200\times$.
 \end{enumerate}
 
 %% ============================================================================
@@ -906,6 +930,44 @@ Assume canonical compact key-value serialization when syntactic mode is active:
   representations suffer zero false negatives.
 \end{enumerate}
 \end{theorem}
+
+\begin{proposition}[Sound pre-Rule-0 \texttt{TeslaDocReject} over JSON and JSONC]
+\label{prop:doc-reject}
+\textup{(Proved in prose; implemented in \texttt{tanukijson v0.9.0} at
+\path{src/tesla/mask.rs} and \path{src/venturi/adaptive.rs}; outside the
+\texttt{v0.3.1} Lean~4 snapshot.)}\\
+Let $D \in \Sigma^*$ be a raw UTF-8 JSON or JSONC input buffer, let
+$\mathrm{strip}(D)$ be the offset-preserving comment, BOM, and trailing-comma
+stripper (which overwrites only bytes outside JSON string literals with ASCII
+space \texttt{0x20}), and let $\ell \in \Sigma^+$ ($1 \le |\ell| \le 256$) be a
+literal satisfying \path{is_doc_prefilter_literal}: every byte $b \in \ell$
+obeys $b \ge \mathtt{0x21}$, $b \ne \mathtt{0x7F}$, and
+$b \notin \{\mathtt{,}, \mathtt{\{}, \mathtt{\}}, \mathtt{[}, \mathtt{]},
+\mathtt{:}, \mathtt{"}, \mathtt{/}, \mathtt{=}, \mathtt{\backslash}\}$.
+If \path{probe_doc_reject}$(D, \mathtt{'\backslash'}) = \mathtt{Rejectable}$
+--- meaning neither $\ell$ nor the escape byte \texttt{0x5C} occurs anywhere in
+$D$ --- then no decoded JSON string, key, number, boolean, or \texttt{null}
+token inside $\mathrm{strip}(D)$ contains $\ell$ as a substring. Consequently,
+rejecting $D$ before \path{is_jsonc_candidate}, buffer copying, JSONC
+stripping, or Stage-1 tokenization produces zero false negatives.
+\end{proposition}
+\begin{proof}
+We prove the contrapositive. Suppose some valid token $t$ in $\mathrm{strip}(D)$
+contains $\ell$ as a substring. If $D$ contains \texttt{0x5C}
+(\texttt{\textbackslash}), then \path{probe_doc_reject} returns
+\texttt{HasGuardByte} (or \texttt{Matched}), never \texttt{Rejectable}.
+Otherwise $D$ contains zero escape bytes, so RFC~8259 forbids escape decoding
+(\texttt{\textbackslash uXXXX}, \texttt{\textbackslash "}, etc.): every byte of
+$t$ appears unescaped in $\mathrm{strip}(D)$. Because $\ell$ contains no ASCII
+whitespace or control bytes ($\le \mathtt{0x20}$, $\mathtt{0x7F}$), no JSON
+delimiters, and no \texttt{/} or \texttt{=}, $\mathrm{strip}$ neither alters
+any byte inside a string literal nor merges two tokens separated by a comment
+(replaced by \texttt{0x20}). Thus the contiguous slice $\ell$ occurs verbatim in
+$D$ (in particular $|D| \ge |\ell|$), forcing \path{probe_doc_reject} to return
+\texttt{Matched}. For conjunctive \texttt{AndMask} predicates, soundness follows
+immediately: if any eligible conjunct returns \texttt{Rejectable} and none
+encounters \texttt{0x5C}, the conjunction cannot match $\mathrm{strip}(D)$.
+\end{proof}
 
 \subsection{Row-pattern nibble cover}
 \label{sec:math:nibble}
@@ -2014,6 +2076,11 @@ bare-metal ablations.
   \item \textbf{Synthetic dispersion vs.\ real production logs:} Our controlled
   1/200 uniform and burst NDJSON streams isolate dispersion cleanly; highly
   polymorphic API traces shift column promotion ratios toward \texttt{\_residual}.
+  \item \textbf{Single-host scope of the \texttt{v0.9.0} addendum:} While the
+  primary \texttt{v0.3.1} evaluation (\Cref{sec:eval}, \path{artifacts/}) spans
+  both bare-metal Windows~11 and CachyOS, the post-snapshot \texttt{v0.9.0} A/B
+  and \texttt{simdjson} comparisons in \Cref{app:v090} were measured solely on
+  bare-metal CachyOS (\texttt{AMD Ryzen~7~255}, AVX-512BW, \texttt{tmpfs}).
 \end{enumerate}
 
 %% ============================================================================
@@ -2095,6 +2162,12 @@ with \path{RUSTFLAGS="-C target-cpu=native"} via \path{scripts/bench-windows.ps1
 with \path{TANUKIJSON_ABLATE_*} and \path{VENTURI_ABLATE_*} runtime variables).
 All Lean~4 proofs in \path{lean/} build cleanly with \texttt{lake build} under
 \path{lean/lean-toolchain} (\texttt{leanprover/lean4:v4.35.0}).
+The Venturi design and falsification specification is archived alongside this
+monograph under \path{theory/} (\path{theory/README.md}, \path{01}--\path{04}); all primary quantitative
+results in \Cref{sec:eval} come strictly from the dual-host bare-metal
+transcripts under \path{artifacts/}, and post-snapshot \texttt{tanukijson v0.9.0}
+enhancements and CachyOS Zen~4 results are summarized separately in
+\Cref{app:v090}.
 
 \appendix
 
@@ -2288,6 +2361,128 @@ symbols in \texttt{lean/TeslaVenturi/}.}
 \Cref{thm:vault} & \path{SubtreeVault.lean} & \path{depth_after_block}, \path{blockDelta_append}, \path{vault_safe_skip}, \path{masked_string_preserves_depth} \\
 \Cref{thm:perm-inv} & \path{PermutationInvariance.lean} & \path{vertical_bytes_perm_invariant}, \path{horizontal_all_hot_of_every_block_hit} \\
 \Cref{prop:lattice} & \path{PermutationInvariance.lean} & \path{colType_join_comm}, \path{colType_join_assoc}, \path{colType_join_idem}, \path{colType_join_null_left}, \path{colType_join_mixed_absorbing} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% ============================================================================
+\section{Subsequent \texttt{v0.9.0} Advances and Bare-Metal Zen~4 Results}
+\label{app:v090}
+%% ============================================================================
+
+The archived transcripts in \path{artifacts/} and primary dual-host tables in
+\Cref{sec:eval} remain strictly pinned to \texttt{tanukijson v0.3.1}
+(\texttt{494d19b}). This appendix documents the architectural extensions shipped
+in \texttt{tanukijson v0.9.0} (2026-12-24, dual-licensed \texttt{AGPL-3.0-only}
++ commercial), together with single-host bare-metal CachyOS measurements copied
+verbatim from
+\href{https://github.com/danalec/tanukijson/blob/v0.9.0/docs/benchmarks.md}{\texttt{tanukijson/docs/benchmarks.md}}
+(\texttt{Linux 7.3.8-1-cachyos x86\_64}, \texttt{AMD Ryzen~7~255}, 5~cores /
+10~threads, AVX-512BW, \texttt{tmpfs}, \texttt{RUSTFLAGS="-C target-cpu=native"},
+\texttt{lto = "thin"}, \texttt{codegen-units = 1}, \texttt{rustc 1.100.1}).
+
+\subsection{Key architectural extensions beyond \texttt{v0.3.1}}
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Sound pre-Rule-0 \texttt{TeslaDocReject} and fused guard probe
+  (\Cref{prop:doc-reject}):} \texttt{EngineRoute::}\allowbreak\texttt{TeslaDocReject}
+  and \texttt{probe\_}\allowbreak\texttt{doc\_reject} on \texttt{JsonMask} share
+  the loaded AVX-512BW/AVX2 vector register between literal matching and the
+  \texttt{b'\textbackslash'} escape guard, rejecting non-matching monolithic
+  JSON/JSONC documents before \path{is_jsonc_candidate}, buffer copies, or
+  Stage-1 tokenization.
+  \item \textbf{Shared 2-load adjacent-bigram kernel (\texttt{SharedBigram23}):}
+  For 2--3 case-sensitive literal arms, the compiler selects the rarest
+  discriminating adjacent bigram per arm (penalizing shared affixes and JSON
+  keys before \texttt{:}) so all arms share only \emph{two loads per 64~B}
+  (\texttt{p} and \texttt{p+1}) on 2$\times$-unrolled AVX-512BW (128~B/iter)
+  and AVX2 (64~B/iter), preserving exact first-match ordering.
+  \item \textbf{\texttt{\#![no\_std] + alloc} AVX-512BW JSONC stripping:}
+  \path{strip_jsonc_avx512} uses a 5-plane \texttt{vpshufb} nibble classifier
+  with in-register 64~B draining and vectorized \texttt{/*~*/} fills, paired
+  with branchless \texttt{prefix\_xor} \path{is_jsonc_candidate} (64~B/iter
+  AVX-512BW, 32~B/iter AVX2).
+  \item \textbf{Write clock-gating (late strip) for JSONC NDJSON:} When
+  \texttt{AdaptiveQuery}'s 8~KiB L1D pilot selects \texttt{TeslaDiode} on a
+  \texttt{/*}-free line-oriented JSONC NDJSON stream, input bytes remain
+  immutable and \path{strip_jsonc_in_place} executes strictly on surviving
+  lines.
+  \item \textbf{Automatic \texttt{pos == 0} $\to$ \texttt{pos > 0} parallel
+  line scanning:} \path{par_for_each_matching_line_with_options} jumps misses
+  via zero-newline-cost \texttt{find\_first}, switching on the first hit to a
+  fused 4$\times$-unrolled AVX-512BW scan with in-register \texttt{\textbackslash n}
+  \texttt{popcnt} counting.
+  \item \textbf{Ecosystem and compile-time polish:} Built-in zero-dependency
+  \texttt{tanukijson::codec} (\path{derive_json!}, \texttt{no\_std + alloc} and
+  \texttt{std}) decodes/encodes 200k NDJSON rows (28.62~MiB) at
+  \textbf{6.18 / 6.64~GB/s} on 10T (41.2M / 44.3M~rows/s); first-party graph
+  integration (\texttt{bpath-simd v0.3.0} in \texttt{v0.9.0}; archived
+  \texttt{graph\_bench} at \texttt{v0.2.0} cuts Tesla unclustered 40k-doc I/O
+  by $-61.4\%$ via Voronoi auto-clustering, $2.86\times$ / $4.07\times$ faster
+  query); and de-monomorphizing \path{JsonMask::scan_buf} and
+  \path{AdaptiveQuery} dispatch to \texttt{\&mut dyn FnMut} trims downstream
+  Thin-LTO (\texttt{cgu=1}) compile times by $\sim$36\%.
+\end{enumerate}
+
+\subsection{Bare-metal Zen~4 A/B gains and \texttt{simdjson} comparison}
+\Cref{tab:v090-ab} isolates back-to-back A/B gains (100\% checksum parity),
+while \Cref{tab:v090-simdjson} summarizes the \texttt{v0.9.0} CachyOS
+comparison against upstream \texttt{simdjson} (\texttt{0fd234a}, AVX-512,
+\texttt{clang++ 23.1.7}, \texttt{threads=10}). Extending the Lean~4
+mechanization (\Cref{app:lean}) to \Cref{prop:doc-reject} and
+\texttt{SharedBigram23} remains future work.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{\texttt{tanukijson v0.9.0} bare-metal Zen~4 A/B gains on CachyOS
+(\texttt{AMD Ryzen~7~255}, AVX-512BW, \texttt{tmpfs}, 10 threads unless noted),
+with 100\% checksum parity.}
+\label{tab:v090-ab}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Workload} & \textbf{Baseline} & \textbf{\texttt{v0.9.0}} & \textbf{Speedup} \\
+\midrule
+\texttt{AdaptiveQuery} 200$\times$64~KiB monolithic JSONC (\texttt{rare} / \texttt{sparse 5\%}) & 24.34 / 23.62~ms (0.55~GB/s) & \textbf{0.561} / \textbf{0.525~ms} (\textbf{23.4--25.0~GB/s}) & \textbf{43.4$\times$} / \textbf{45.0$\times$} \\
+\texttt{AdaptiveQuery} 200$\times$64~KiB monolithic JSON (\texttt{rare} / \texttt{sparse 5\%}) & 12.11 / 12.09~ms (1.08~GB/s) & \textbf{0.530} / \textbf{0.640~ms} (\textbf{24.8--20.5~GB/s}) & \textbf{22.8$\times$} / \textbf{18.9$\times$} \\
+\texttt{JsonMask::any\_literal} 2-arm / 3-arm (96~MB \texttt{rare}) & 10.03 / 13.58~ms (10.0 / 7.4~GB/s) & \textbf{4.12} / \textbf{3.87~ms} (\textbf{24.4} / \textbf{26.1~GB/s}) & \textbf{2.43$\times$} / \textbf{3.51$\times$} \\
+\texttt{JsonMask::any\_literal} 2-arm / 3-arm (96~MB \texttt{sparse}) & 9.42 / 13.22~ms (10.7 / 7.6~GB/s) & \textbf{4.16} / \textbf{5.31~ms} (\textbf{24.2} / \textbf{18.9~GB/s}) & \textbf{2.27$\times$} / \textbf{2.49$\times$} \\
+\path{strip_jsonc_in_place} (16~MB JSONC, AVX-512BW vs.\ AVX2) & 15.70~ms (1.07~GB/s) & \textbf{8.35~ms} (\textbf{2.01~GB/s}) & \textbf{1.88$\times$} \\
+\path{is_jsonc_candidate} (16~MB, branchless \texttt{prefix\_xor}) & 7.22~ms (2.32~GB/s) & \textbf{1.57~ms} (\textbf{10.72~GB/s}) & \textbf{4.61$\times$} \\
+\path{par_for_each_matching_line_with_options} (64~MB \texttt{rare} / \texttt{sparse}, 10T) & 4.79 / 6.16~ms (14.0 / 10.9~GB/s) & \textbf{1.30} / \textbf{2.86~ms} (\textbf{51.8} / \textbf{23.5~GB/s}) & \textbf{3.70$\times$} / \textbf{2.16$\times$} \\
+\texttt{AdaptiveQuery} 64~MB JSONC NDJSON \texttt{sparse 0.5\%} late-strip (1T / 10T) & 72.44 / 68.60~ms (0.93 / 0.98~GB/s) & \textbf{7.86} / \textbf{4.69~ms} (\textbf{8.54} / \textbf{14.32~GB/s}) & \textbf{9.22$\times$} / \textbf{14.64$\times$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Selected \texttt{tanukijson v0.9.0} CachyOS results vs.\ upstream
+\texttt{simdjson} (\texttt{0fd234a}, AVX-512, \texttt{threads=10}). Note the
+distinct workload classes separated by rule.}
+\label{tab:v090-simdjson}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+\textbf{Workload (CachyOS, \texttt{tmpfs})} & \textbf{\texttt{tanukijson v0.9.0}} & \textbf{\texttt{simdjson}} & \textbf{Ratio / Cost} & \textbf{Class / Notes} \\
+\midrule
+Stage~1 tokens (14-corpus geomean, \texttt{\&[u8]} / \texttt{\&str}) & \textbf{14.11} / \textbf{15.09~GB/s} & 13.91~GB/s & \textbf{1.01$\times$} / \textbf{1.08$\times$} & Single-doc parser \\
+Full DOM \texttt{Tape} (14-corpus geomean, \texttt{\&[u8]} / \texttt{\&str}) & \textbf{2.75} / \textbf{2.81~GB/s} & 2.73 pad / 2.30 unpad & \textbf{1.20$\times$} / \textbf{1.22$\times$} unpad & Single-doc parser \\
+Compact Serialize DOM (14-corpus geomean) & \textbf{3.46~GB/s} & 1.91~GB/s & \textbf{1.81$\times$} & 2-way pipelined \texttt{f64} \\
+\texttt{amazon\_cellphones\_100x} (27.77~MB, 1T / 10T) & \textbf{5.32} / \textbf{28.50~GB/s} & 3.82 / 20.24~GB/s & \textbf{1.39$\times$} / \textbf{1.41$\times$} & Multi-doc full parse \\
+\texttt{ndjson\_400k} full \texttt{SUM} (39.15~MB, 10T pool) & \textbf{22.95~GB/s} & 17.75~GB/s & \textbf{1.29$\times$} & Multi-doc full parse \\
+\texttt{ndjson\_400k} 0.5\% (10T pool, \texttt{CollectU64}) & \textbf{20.42~GB/s} & 16.45~GB/s & \textbf{1.24$\times$} & Multi-doc full parse \\
+\midrule
+\texttt{N5\_TESLA\_STREAM} (\texttt{JsonMask} strict 1T / 10T) & \textbf{15.61} / \textbf{71.49~GB/s} & --- & 0~ms build & Tesla stream (\texttt{fast\_mt}: 73.19) \\
+\texttt{N5\_VENTURI\_T2} (\texttt{.tvs} 0.5\% / agg) & \textbf{2{,}404.97} / \textbf{1{,}814.26~GB/s} & --- & 10.88~ms ingest & Pre-ingested columnar \\
+\texttt{N5\_TESLA\_VENTURI} stream hybrid (1T / 10T) & \textbf{28.42} / \textbf{76.45~GB/s} & --- & 0~ms build & \texttt{JsonMask}+\texttt{LazyOndemand} \\
+\texttt{N5\_TESLA\_VENTURI} \texttt{VenturiStore} hybrid & \textbf{1{,}795.19~GB/s} & --- & \textbf{0.34\% read} & \texttt{DictStr}+\texttt{JsonSig512} \\
+\texttt{N5\_ADAPTIVE} sparse 0.5\% / hybrid (1T) & \textbf{18.10} / \textbf{16.59~GB/s} & --- & auto \texttt{TeslaDiode} & 2.22$\times$ / 2.08$\times$ vs.\ baseline \\
 \bottomrule
 \end{tabular}%
 }

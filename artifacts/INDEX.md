@@ -1,6 +1,6 @@
 # Reproducible-Artifact Index
 
-Every quantitative claim about `tanukijson` in `tesla-venturi.tex` comes verbatim from either our native **Host A (Windows 11)** and **Host B (CachyOS)** measurement transcripts archived here, or the head-to-head `simdjson` comparison recorded in [`tanukijson/docs/benchmarks.md`](https://github.com/danalec/tanukijson/blob/main/docs/benchmarks.md) (`github.com/danalec/tanukijson`; measurements in this monograph captured at the `v0.3.1` snapshot `494d19b`, ongoing engine releases at [`v0.9.0+`](https://github.com/danalec/tanukijson/releases)).
+Every quantitative claim about `tanukijson` in `tesla-venturi.tex` comes verbatim from either our native **Host A (Windows 11)** and **Host B (CachyOS)** measurement transcripts archived here, the archived `v0.3.1` (`494d19b`) head-to-head `simdjson` comparison in `tanukijson/docs/benchmarks.md`, or — strictly separated in Appendix C (`app:v090`) — the single-host CachyOS Zen 4 `v0.9.0` measurements in [`tanukijson/docs/benchmarks.md` (`v0.9.0`)](https://github.com/danalec/tanukijson/blob/v0.9.0/docs/benchmarks.md) (release [`v0.9.0`](https://github.com/danalec/tanukijson/releases/tag/v0.9.0)).
 
 > **Note on raw transcript commit hashes:** The raw `.txt` files below preserve verbatim terminal output captured at local dev commit `99c2d17` (and `de31618` for the `simdjson` baseline, matching snapshot `v0.3.1` / `494d19b`).
 
@@ -28,11 +28,11 @@ Zero measurements in this paper were collected inside WSL2 or any hypervisor tra
 
 ## Head-to-Head vs `simdjson` Reference
 
-- **Source:** [`tanukijson/docs/benchmarks.md`](https://github.com/danalec/tanukijson/blob/main/docs/benchmarks.md) (`v0.3.1` snapshot `494d19b`; local dev `de31618`), comparing `tanukijson` (`RUSTFLAGS="-C target-cpu=native"`) against upstream `simdjson` (`commit 0fd234a`, `SIMDJSON_IMPL=icelake`) on both **Windows 11 (Ryzen 9 7950X3D)** and **CachyOS (Ryzen 7 255)** across the 14-corpus VLDB 2019 suite, `twitter.json`, `citm_catalog.json`, `canada.json`, `amazon_cellphones_100x`, and `ndjson_400k`.
+- **Source:** [`tanukijson/docs/benchmarks.md`](https://github.com/danalec/tanukijson/blob/main/docs/benchmarks.md) (`v0.3.1` snapshot `494d19b`; local dev `de31618`), comparing `tanukijson` (`RUSTFLAGS="-C target-cpu=native"`) against upstream `simdjson` (`commit 0fd234a`, `SIMDJSON_IMPL=icelake`) on both **Windows 11 (Ryzen 9 7950X3D)** and **CachyOS (Ryzen 7 255)** across the 14-corpus VLDB 2019 suite, `twitter.json`, `citm_catalog.json`, `canada.json`, `amazon_cellphones_100x`, and `ndjson_400k`. For the subsequent `v0.9.0` CachyOS Zen 4 A/B and `simdjson` numbers summarized in Appendix C (`app:v090`), see [`tanukijson/docs/benchmarks.md` at `v0.9.0`](https://github.com/danalec/tanukijson/blob/v0.9.0/docs/benchmarks.md).
 
 ## Lean 4 Proofs (Machine-Checked)
 
-All formal theorems in Section 4 (`sec:foundations`) and Appendix B (`app:lean`) live under `lean/` (`lean/lean-toolchain` pinned at `leanprover/lean4:v4.35.0`, core Lean only, no Mathlib dependency, zero `sorry`):
+All formal theorems in Section 4 (`sec:math`) and Appendix B (`app:lean`) live under `lean/` (`lean/lean-toolchain` pinned at `leanprover/lean4:v4.35.0`, core Lean only, no Mathlib dependency, zero `sorry`):
 
 | Module | Proved Claims |
 |---|---|

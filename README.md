@@ -73,10 +73,11 @@ and isolated runtime ablations.
 
 | File | What it is |
 |---|---|
-| `tesla-venturi.tex` | Canonical 32-page single-source LaTeX monograph (13 sections + 2 appendices adapting the full diodic Tesla framework of `rgx-paper` to `tanukijson v0.3.1` alongside Venturi) |
-| `tesla-venturi.pdf` | Rendered preprint PDF (32 pages, clean build) |
+| `tesla-venturi.tex` | Canonical 35-page single-source LaTeX monograph (13 sections + 3 appendices: the full diodic Tesla framework and Venturi engine at `v0.3.1`, plus the `v0.9.0` Zen 4 addendum in Appendix C) |
+| `tesla-venturi.pdf` | Rendered preprint PDF (35 pages, clean build) |
 | `lean/` | Core Lean 4.35.0 proofs (`NibbleCover`, `DisjunctivePrune`, `SubtreeVault`, `PermutationInvariance` — 17 theorems) |
 | `artifacts/` | Native Windows 11 and CachyOS benchmark/ablation transcripts and `INDEX.md` (zero WSL2 runs) |
+| `theory/` | Venturi design & falsification notes in English (`README.md`, `01`–`04`), absorbed from the standalone `venturi` folder |
 | `LICENSE` | GNU AGPL-3.0-only (`AGPL-3.0-only`) verbatim license text |
 | `LICENSE-COMMERCIAL.md` | Dual-licensing overview (AGPL-3.0-only + commercial license; CC BY 4.0 note for manuscript prose) |
 | `CITATION.cff` | Machine-readable citation metadata (CFF 1.2.0) |
@@ -89,6 +90,18 @@ and isolated runtime ablations.
 3. **Mathematical Foundations (§4 & App. B):** Hermetic in-slice JSON equivalence, coupled Amdahl diodicity, mutation break-even $Q^*(\mu)$, abstract-interpretation candidate suppression, and 17 core Lean 4 theorems.
 4. **Storage, Microarchitectural Tier & I/O (§5–§7):** Binary formats (`JTKTVP01`/`JTKTVM02` SoA packs & `TNKVS002`/`TNKVC002` shredded stripes), OR-of-ANDs `JsonMask`, `JsonSig512`, Venturi Tier 1 projector, memory-mapping vs. coalesced buffered streaming, and opt-in `with_verify_crc`.
 5. **Evaluation, Phase Boundaries & Design Calculus (§8–§13):** Dual-host bare-metal benchmarks vs. `simdjson`, runtime ablations, $Q^*$ break-even & $(Q,s)$ phase diagrams, the 5-question design calculus worked across four `tanukijson` subsystems, and core code listings (App. A).
+6. **`v0.9.0` Addendum (Prop. 2 & App. C):** Sound pre-Rule-0 `TeslaDocReject` proposition (prose proof), `SharedBigram23`, AVX-512BW JSONC stripping, late-strip NDJSON write clock-gating, `tanukijson::codec`, and CachyOS Zen 4 A/B + `simdjson` tables (`v0.9.0`).
+
+## Subsequent engine evolution (`tanukijson v0.9.0+`)
+
+The archived transcripts in `artifacts/` and primary dual-host tables in §8
+remain strictly pinned to the measured `v0.3.1` snapshot (`494d19b`).
+Appendix C of `tesla-venturi.pdf` summarizes the subsequent `tanukijson v0.9.0`
+extensions (dual-licensed `AGPL-3.0-only` + commercial) — pre-Rule-0
+`TeslaDocReject` document rejection, `SharedBigram23` 2–3-literal SIMD
+scanning, AVX-512BW `strip_jsonc_in_place`, and late-strip JSONC NDJSON
+execution — alongside single-host CachyOS Zen 4 measurements copied verbatim
+from [`tanukijson/docs/benchmarks.md` (`v0.9.0`)](https://github.com/danalec/tanukijson/blob/v0.9.0/docs/benchmarks.md).
 
 ## Building
 
