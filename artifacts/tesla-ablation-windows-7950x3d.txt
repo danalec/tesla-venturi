@@ -1,0 +1,68 @@
+=== SYSTEM INFO ===
+Timestamp (UTC): 2026-12-12T18:08:46Z
+OS: Microsoft Windows 11 Pro N (10.0.26300, build 26300)
+CPU: AMD Ryzen 9 7950X3D 16-Core Processor           (16 cores / 32 logical)
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+git HEAD: 99c2d17
+RUSTFLAGS: -C target-cpu=native
+
+================================================================
+=== TANUKIJSON_ABLATE_NGRAM=1 ===
+== Tesla Valve NDJSON & Pack Benchmark (400000 docs, 51.21 MB, std) ==
+   gates: uniform=2000, burst=2000, alt+class=8368; ablations: ngram=true mask=false cluster=false
+1T NDJSON Tape full parse:            15.75 ms    3.25 GB/s
+1T Scan NDJSON Tape parse:            21.39 ms    2.39 GB/s
+1T Scan NDJSON Lazy (OnDemand):      12.26 ms    4.18 GB/s
+1T NibblePrefilter (line-first):       3.71 ms   13.81 GB/s  (Di = 200.0x, hits = 2000)
+1T JsonMask (mask-first) + Choker:     3.26 ms   15.73 GB/s  (hits = 2000)
+1T JsonMask + anchored id:             3.17 ms   16.13 GB/s  (hits = 2000)
+1T JsonMask decides (count only):      2.92 ms   17.54 GB/s  (hits = 2000)
+1T JsonMask alt+class decides:         6.75 ms    7.58 GB/s  (hits = 8368)
+
+-- Manifest Scaling: per-doc 38.40 MB (400000 docs, decode 4.43 ms, build 205.9 ms) -> block 75.2 KB (782 blocks, decode 0.024 ms, build 25.1 ms) --
+   clustered block build: 92.5 ms (785 blocks)
+1T PerDoc Pruned (uniform 1/200):     11.15 ms    4.59 GB/s  (pruned 0/400000, read 50.81 MB, hits = 2000)
+1T PerDoc Pruned (clustered burst):   10.95 ms    4.67 GB/s  (pruned 0/400000, read 50.81 MB, hits = 2000)
+1T Block-64K Query (uniform):          4.03 ms   12.71 GB/s  (pruned 0/782, read 51.21 MB, hits = 2000)
+1T Clustered-64K Query (uniform):      4.08 ms   12.56 GB/s  (pruned 0/785, read 51.21 MB, hits = 2000)
+1T Clustered-64K OR Query (alt):       8.54 ms    6.00 GB/s  (pruned 0/785, read 51.21 MB, hits = 5180)
+================================================================
+=== TANUKIJSON_ABLATE_MASK=1 ===
+== Tesla Valve NDJSON & Pack Benchmark (400000 docs, 51.21 MB, std) ==
+   gates: uniform=2000, burst=2000, alt+class=8368; ablations: ngram=false mask=true cluster=false
+1T NDJSON Tape full parse:            15.82 ms    3.24 GB/s
+1T Scan NDJSON Tape parse:            21.42 ms    2.39 GB/s
+1T Scan NDJSON Lazy (OnDemand):      12.13 ms    4.22 GB/s
+1T NibblePrefilter (line-first):       3.73 ms   13.73 GB/s  (Di = 200.0x, hits = 2000)
+1T JsonMask (mask-first) + Choker:     3.25 ms   15.77 GB/s  (hits = 2000)
+1T JsonMask + anchored id:             3.18 ms   16.09 GB/s  (hits = 2000)
+1T JsonMask decides (count only):      2.91 ms   17.57 GB/s  (hits = 2000)
+1T JsonMask alt+class decides:         6.77 ms    7.56 GB/s  (hits = 8368)
+
+-- Manifest Scaling: per-doc 38.40 MB (400000 docs, decode 4.59 ms, build 205.9 ms) -> block 75.2 KB (782 blocks, decode 0.022 ms, build 25.3 ms) --
+   clustered block build: 93.5 ms (785 blocks)
+1T PerDoc Pruned (uniform 1/200):      2.66 ms   19.25 GB/s  (pruned 398000/400000, read 49.57 MB, hits = 2000)
+1T PerDoc Pruned (clustered burst):    1.52 ms   33.73 GB/s  (pruned 398000/400000, read 0.26 MB, hits = 2000)
+1T Block-64K Query (uniform):          9.22 ms    5.55 GB/s  (pruned 1/782, read 51.20 MB, hits = 2000)
+1T Clustered-64K Query (uniform):      0.05 ms  979.07 GB/s  (pruned 780/785, read 0.26 MB, hits = 2000)
+1T Clustered-64K OR Query (alt):       0.10 ms  517.75 GB/s  (pruned 773/785, read 0.68 MB, hits = 5180)
+================================================================
+=== TANUKIJSON_ABLATE_CLUSTER=1 ===
+== Tesla Valve NDJSON & Pack Benchmark (400000 docs, 51.21 MB, std) ==
+   gates: uniform=2000, burst=2000, alt+class=8368; ablations: ngram=false mask=false cluster=true
+1T NDJSON Tape full parse:            15.86 ms    3.23 GB/s
+1T Scan NDJSON Tape parse:            21.56 ms    2.38 GB/s
+1T Scan NDJSON Lazy (OnDemand):      12.18 ms    4.20 GB/s
+1T NibblePrefilter (line-first):       3.74 ms   13.70 GB/s  (Di = 200.0x, hits = 2000)
+1T JsonMask (mask-first) + Choker:     3.31 ms   15.45 GB/s  (hits = 2000)
+1T JsonMask + anchored id:             3.22 ms   15.89 GB/s  (hits = 2000)
+1T JsonMask decides (count only):      2.97 ms   17.22 GB/s  (hits = 2000)
+1T JsonMask alt+class decides:         6.81 ms    7.52 GB/s  (hits = 8368)
+
+-- Manifest Scaling: per-doc 38.40 MB (400000 docs, decode 4.42 ms, build 204.7 ms) -> block 75.2 KB (782 blocks, decode 0.022 ms, build 27.6 ms) --
+   clustered block build: 26.0 ms (782 blocks)
+1T PerDoc Pruned (uniform 1/200):      2.95 ms   17.35 GB/s  (pruned 398000/400000, read 49.57 MB, hits = 2000)
+1T PerDoc Pruned (clustered burst):    1.73 ms   29.57 GB/s  (pruned 398000/400000, read 0.26 MB, hits = 2000)
+1T Block-64K Query (uniform):          4.33 ms   11.83 GB/s  (pruned 1/782, read 51.20 MB, hits = 2000)
+1T Clustered-64K Query (uniform):      4.27 ms   11.99 GB/s  (pruned 1/782, read 51.20 MB, hits = 2000)
+1T Clustered-64K OR Query (alt):       8.88 ms    5.76 GB/s  (pruned 1/782, read 51.20 MB, hits = 5180)

@@ -1,0 +1,5 @@
+# Line-ending policy: pin LF in the repository and in the working tree.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary

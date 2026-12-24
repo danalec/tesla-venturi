@@ -1,0 +1,27 @@
+# Generated PDF is tracked as a distribution artifact so readers can view it
+# without a local TeX Live / MiKTeX install. Rebuild x3 whenever
+# tesla-venturi.tex changes:
+#
+#   pdflatex.exe -interaction=nonstopmode tesla-venturi.tex   (x3)
+#
+/$out/
+/*.tex.orig
+/*.tex.bak
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.nav
+*.snm
+*.vrb
+*.bcf
+*.run.xml
+*.spl
+/.worktrees/
+lean/.lake/
+AGENTS.md

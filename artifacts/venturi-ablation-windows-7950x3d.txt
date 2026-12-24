@@ -1,0 +1,116 @@
+=== SYSTEM INFO ===
+Timestamp (UTC): 2026-12-12T18:12:02Z
+OS: Microsoft Windows 11 Pro N (10.0.26300, build 26300)
+CPU: AMD Ryzen 9 7950X3D 16-Core Processor           (16 cores / 32 logical)
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+git HEAD: 99c2d17
+RUSTFLAGS: -C target-cpu=native
+
+================================================================
+=== VENTURI_ABLATE_SOA=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=true vault=false zonemap=false esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  24.36 ms | query   3.79 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  10.97 ms | query   0.02 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.064 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              28.82 ms ( 1.61 GB/s)
+   Venturi Tier 1 (30% strict):       45.22 ms ( 1.03 GB/s, 0.64x vs Tape)
+   Venturi Tier 1 (30% early-exit):   43.58 ms ( 1.06 GB/s, 0.66x vs Tape)
+   Venturi Tier 1 (100% SUM):         38.25 ms ( 1.21 GB/s, 0.75x vs Tape)
+   Venturi Tier 1 (GROUP BY region): 197.91 ms ( 0.23 GB/s, 0.15x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   2.79 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          17.29 ms ( 2.10 GB/s)
+   Venturi Subtree Vaulting:  4.38 ms ( 8.32 GB/s, 3.95x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   4.60 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.002 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_VAULT=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=true zonemap=false esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  23.99 ms | query   3.87 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  11.01 ms | query   0.02 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.133 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              28.85 ms ( 1.61 GB/s)
+   Venturi Tier 1 (30% strict):       30.45 ms ( 1.52 GB/s, 0.95x vs Tape)
+   Venturi Tier 1 (30% early-exit):   30.37 ms ( 1.53 GB/s, 0.95x vs Tape)
+   Venturi Tier 1 (100% SUM):         28.37 ms ( 1.64 GB/s, 1.02x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  33.35 ms ( 1.39 GB/s, 0.87x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   1.83 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          17.12 ms ( 2.13 GB/s)
+   Venturi Subtree Vaulting: 12.35 ms ( 2.95 GB/s, 1.39x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   4.54 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.001 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_ZONEMAP=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=false zonemap=true esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  23.54 ms | query   3.88 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  11.02 ms | query   0.02 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.645 ms | read 700225 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              28.56 ms ( 1.62 GB/s)
+   Venturi Tier 1 (30% strict):       25.50 ms ( 1.82 GB/s, 1.12x vs Tape)
+   Venturi Tier 1 (30% early-exit):   23.65 ms ( 1.96 GB/s, 1.21x vs Tape)
+   Venturi Tier 1 (100% SUM):         22.96 ms ( 2.02 GB/s, 1.24x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  28.00 ms ( 1.66 GB/s, 1.02x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   1.47 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          17.24 ms ( 2.11 GB/s)
+   Venturi Subtree Vaulting:  4.36 ms ( 8.34 GB/s, 3.95x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   4.74 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.001 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_ESC_GATE=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=false zonemap=false esc_gate=true
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  22.70 ms | query   3.84 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  11.72 ms | query   0.02 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.058 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              28.83 ms ( 1.61 GB/s)
+   Venturi Tier 1 (30% strict):       25.46 ms ( 1.82 GB/s, 1.13x vs Tape)
+   Venturi Tier 1 (30% early-exit):   23.48 ms ( 1.98 GB/s, 1.23x vs Tape)
+   Venturi Tier 1 (100% SUM):         23.38 ms ( 1.98 GB/s, 1.23x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  37.76 ms ( 1.23 GB/s, 0.76x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   1.88 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          17.02 ms ( 2.14 GB/s)
+   Venturi Subtree Vaulting:  4.19 ms ( 8.69 GB/s, 4.06x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   4.20 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.001 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)

@@ -1,0 +1,117 @@
+=== SYSTEM INFO ===
+Timestamp (UTC): 2026-12-12T18:09:46Z
+OS: Linux 7.3.8-1-cachyos x86_64 GNU/Linux
+Distro: CachyOS
+CPU: CPU(s):                                  10;On-line CPU(s) list:                     0-9;Model name:                              AMD Ryzen 7 255 w/ Radeon 780M Graphics;Thread(s) per core:                      2;Core(s) per socket:                      5;NUMA node0 CPU(s):                       0-9;
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+git HEAD: 99c2d17
+RUSTFLAGS: -C target-cpu=native
+================================================================
+=== VENTURI_ABLATE_SOA=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=true vault=false zonemap=false esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  59.69 ms | query   6.57 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  17.65 ms | query   0.02 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.049 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              39.94 ms ( 1.16 GB/s)
+   Venturi Tier 1 (30% strict):       52.96 ms ( 0.88 GB/s, 0.75x vs Tape)
+   Venturi Tier 1 (30% early-exit):   51.99 ms ( 0.89 GB/s, 0.77x vs Tape)
+   Venturi Tier 1 (100% SUM):         46.22 ms ( 1.00 GB/s, 0.86x vs Tape)
+   Venturi Tier 1 (GROUP BY region): 113.70 ms ( 0.41 GB/s, 0.35x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   3.08 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          15.59 ms ( 2.33 GB/s)
+   Venturi Subtree Vaulting:  9.72 ms ( 3.75 GB/s, 1.60x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   8.00 ms (50 blobs) | query_lazy():   0.03 ms
+
+[E6] Hot Tail Append: append  0.006 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_VAULT=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=true zonemap=false esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  59.80 ms | query   6.36 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  18.82 ms | query   0.01 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.028 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              39.58 ms ( 1.17 GB/s)
+   Venturi Tier 1 (30% strict):       42.87 ms ( 1.08 GB/s, 0.92x vs Tape)
+   Venturi Tier 1 (30% early-exit):   43.18 ms ( 1.07 GB/s, 0.92x vs Tape)
+   Venturi Tier 1 (100% SUM):         40.40 ms ( 1.15 GB/s, 0.98x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  48.36 ms ( 0.96 GB/s, 0.82x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   2.14 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          18.78 ms ( 1.94 GB/s)
+   Venturi Subtree Vaulting: 23.85 ms ( 1.53 GB/s, 0.79x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   7.47 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.002 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_ZONEMAP=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=false zonemap=true esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  64.22 ms | query   6.25 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  19.34 ms | query   0.01 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.410 ms | read 700225 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              41.82 ms ( 1.11 GB/s)
+   Venturi Tier 1 (30% strict):       34.48 ms ( 1.35 GB/s, 1.21x vs Tape)
+   Venturi Tier 1 (30% early-exit):   32.98 ms ( 1.41 GB/s, 1.27x vs Tape)
+   Venturi Tier 1 (100% SUM):         32.55 ms ( 1.43 GB/s, 1.28x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  39.76 ms ( 1.17 GB/s, 1.05x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   1.96 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          18.53 ms ( 1.96 GB/s)
+   Venturi Subtree Vaulting:  9.98 ms ( 3.65 GB/s, 1.86x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   8.04 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.003 ms | hybrid query (stripes + hot tail):   0.03 ms | matched=2001 (hot_tail_rows=2)
+================================================================
+=== VENTURI_ABLATE_ESC_GATE=1 ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=false zonemap=false esc_gate=true
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  63.43 ms | query   6.57 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  18.43 ms | query   0.03 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.052 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              42.03 ms ( 1.10 GB/s)
+   Venturi Tier 1 (30% strict):       59.86 ms ( 0.78 GB/s, 0.70x vs Tape)
+   Venturi Tier 1 (30% early-exit):   33.63 ms ( 1.38 GB/s, 1.25x vs Tape)
+   Venturi Tier 1 (100% SUM):         53.49 ms ( 0.87 GB/s, 0.79x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  40.72 ms ( 1.14 GB/s, 1.03x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   2.40 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          18.14 ms ( 2.01 GB/s)
+   Venturi Subtree Vaulting:  9.24 ms ( 3.94 GB/s, 1.96x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   7.51 ms (50 blobs) | query_lazy():   0.02 ms
+
+[E6] Hot Tail Append: append  0.004 ms | hybrid query (stripes + hot tail):   0.02 ms | matched=2001 (hot_tail_rows=2)

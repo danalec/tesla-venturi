@@ -1,0 +1,47 @@
+{
+  "title": "The Tesla-Venturi Duality: Diodic Prefiltering and Laminar Vertical Projection for High-Throughput JSON Queries",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "publication_date": "2026-12-24",
+  "access_right": "open",
+  "license": "AGPL-3.0-only",
+  "language": "eng",
+  "creators": [
+    {
+      "name": "Yamaguchi, Dan Alec",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0002-9725-7779"
+    }
+  ],
+  "keywords": [
+    "JSON",
+    "NDJSON",
+    "SIMD",
+    "AVX-512",
+    "Tesla valve",
+    "Venturi tube",
+    "prefiltering",
+    "columnar storage",
+    "zone maps",
+    "Lean 4",
+    "Rust",
+    "tanukijson"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.23453407",
+      "relation": "references",
+      "resource_type": "publication-preprint"
+    },
+    {
+      "identifier": "https://github.com/danalec/tanukijson",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "https://github.com/danalec/tesla-venturi/tree/v1.0.0",
+      "relation": "isIdenticalTo",
+      "resource_type": "software"
+    }
+  ]
+}

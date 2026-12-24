@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use this manuscript, Lean 4 proofs, or benchmark artifacts, please cite them as below."
+type: report
+title: "The Tesla-Venturi Duality: Diodic Prefiltering and Laminar Vertical Projection for High-Throughput JSON Queries"
+authors:
+  - family-names: "Yamaguchi"
+    given-names: "Dan Alec"
+    affiliation: "Independent Researcher"
+    orcid: "https://orcid.org/0009-0002-9725-7779"
+    email: "danalec@gmail.com"
+version: "1.0.0"
+date-released: "2026-12-24"
+doi: "10.5281/zenodo.25135908"
+url: "https://doi.org/10.5281/zenodo.25135908"
+repository-code: "https://github.com/danalec/tesla-venturi"
+license: "AGPL-3.0-only"
+keywords:
+  - JSON
+  - NDJSON
+  - SIMD
+  - AVX-512
+  - Tesla valve
+  - Venturi tube
+  - prefiltering
+  - columnar storage
+  - zone maps
+  - Lean 4
+  - Rust
+  - tanukijson
+preferred-citation:
+  type: generic
+  authors:
+    - family-names: "Yamaguchi"
+      given-names: "Dan Alec"
+      orcid: "https://orcid.org/0009-0002-9725-7779"
+  title: "The Tesla-Venturi Duality: Diodic Prefiltering and Laminar Vertical Projection for High-Throughput JSON Queries"
+  year: 2026
+  doi: "10.5281/zenodo.25135908"
+  url: "https://doi.org/10.5281/zenodo.25135908"
+  publisher:
+    name: "Zenodo"

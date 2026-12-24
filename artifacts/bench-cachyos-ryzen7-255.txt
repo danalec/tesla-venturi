@@ -1,0 +1,141 @@
+=== SYSTEM INFO ===
+Timestamp (UTC): 2026-12-12T18:09:46Z
+OS: Linux 7.3.8-1-cachyos x86_64 GNU/Linux
+Distro: CachyOS
+CPU: CPU(s):                                  10;On-line CPU(s) list:                     0-9;Model name:                              AMD Ryzen 7 255 w/ Radeon 780M Graphics;Thread(s) per core:                      2;Core(s) per socket:                      5;NUMA node0 CPU(s):                       0-9;
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+git HEAD: 99c2d17
+RUSTFLAGS: -C target-cpu=native
+=== throughput_probe (1T/MT Stage 1) ===
+
+running 1 test
+test json_scan::tests::throughput_probe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 140 filtered out; finished in 1.81s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+all doctests ran in 0.76s; merged doctests compilation took 0.75s
+
+=== json_bench ===
+
+== gltf: 1120866 bytes ==
+   compact output: 1120865 bytes
+scan (stage 1)                   0.04 ms   30.42 GB/s  alloc     0.3 MB  peak-live     0.3 MB
+scan_compact (reused)            0.09 ms   12.08 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_compact_light (reused)      0.08 ms   14.55 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_bitmasks (reused)           0.08 ms   14.73 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (arena)                    2.44 ms    0.46 GB/s  alloc    14.0 MB  peak-live    13.3 MB
+parse (tape, reused)             0.72 ms    1.56 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (flat_arena, reused)       1.86 ms    0.60 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+to_string (compact)              0.91 ms    1.24 GB/s  alloc     2.3 MB  peak-live     2.3 MB
+to_string_pretty                 1.35 ms    0.83 GB/s  alloc     4.7 MB  peak-live     4.7 MB
+adapter threed                   2.58 ms    0.44 GB/s  alloc    16.6 MB  peak-live    13.3 MB
+ondemand skip (validate)         1.10 ms    1.02 GB/s  alloc     6.3 MB  peak-live     6.3 MB
+ondemand threed                  1.27 ms    0.88 GB/s  alloc     6.3 MB  peak-live     6.3 MB
+ondemand lazy+choker             0.30 ms    3.69 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+ondemand lazy-bm+choker          0.23 ms    4.95 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+
+== safetensors: 2435097 bytes ==
+   compact output: 2435097 bytes
+scan (stage 1)                   0.08 ms   30.25 GB/s  alloc     0.6 MB  peak-live     0.6 MB
+scan_compact (reused)            0.19 ms   12.89 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_compact_light (reused)      0.16 ms   15.13 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_bitmasks (reused)           0.17 ms   14.66 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (arena)                    3.64 ms    0.67 GB/s  alloc    23.9 MB  peak-live    22.2 MB
+parse (tape, reused)             0.89 ms    2.74 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (flat_arena, reused)       2.59 ms    0.94 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+to_string (compact)              0.95 ms    2.58 GB/s  alloc     4.0 MB  peak-live     4.0 MB
+to_string_pretty                 1.44 ms    1.70 GB/s  alloc     8.1 MB  peak-live     8.1 MB
+adapter safetensors              5.24 ms    0.47 GB/s  alloc    29.6 MB  peak-live    22.2 MB
+ondemand skip (validate)         1.69 ms    1.44 GB/s  alloc    13.7 MB  peak-live    13.7 MB
+ondemand safetensors             2.52 ms    0.97 GB/s  alloc    13.7 MB  peak-live    13.7 MB
+ondemand lazy+choker             1.13 ms    2.15 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+ondemand lazy-bm+choker          0.97 ms    2.51 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+ondemand token                   0.54 ms    4.51 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+
+== tokenizer: 1507611 bytes ==
+   compact output: 1507611 bytes
+scan (stage 1)                   0.05 ms   30.65 GB/s  alloc     0.4 MB  peak-live     0.4 MB
+scan_compact (reused)            0.11 ms   13.19 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_compact_light (reused)      0.10 ms   15.79 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_bitmasks (reused)           0.10 ms   14.86 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (arena)                    4.00 ms    0.38 GB/s  alloc    21.5 MB  peak-live    18.8 MB
+parse (tape, reused)             0.57 ms    2.65 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (flat_arena, reused)       1.84 ms    0.82 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+to_string (compact)              0.65 ms    2.32 GB/s  alloc     2.6 MB  peak-live     2.6 MB
+to_string_pretty                 0.78 ms    1.92 GB/s  alloc     5.2 MB  peak-live     5.2 MB
+adapter safetensors              3.89 ms    0.39 GB/s  alloc    21.5 MB  peak-live    18.8 MB
+ondemand skip (validate)         1.09 ms    1.38 GB/s  alloc     8.5 MB  peak-live     8.5 MB
+ondemand safetensors             1.09 ms    1.38 GB/s  alloc     8.5 MB  peak-live     8.5 MB
+ondemand lazy+choker             0.12 ms   12.19 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+ondemand lazy-bm+choker          0.10 ms   14.65 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+ondemand token                   0.21 ms    7.11 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+
+== config: 23784 bytes ==
+   compact output: 23784 bytes
+scan (stage 1)                   0.00 ms   28.28 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_compact (reused)            0.00 ms   13.18 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_compact_light (reused)      0.00 ms   15.31 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+scan_bitmasks (reused)           0.00 ms   14.84 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (arena)                    0.05 ms    0.52 GB/s  alloc     0.1 MB  peak-live     0.1 MB
+parse (tape, reused)             0.01 ms    3.57 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+parse (flat_arena, reused)       0.03 ms    0.88 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+to_string (compact)              0.01 ms    2.15 GB/s  alloc     0.0 MB  peak-live     0.0 MB
+to_string_pretty                 0.01 ms    1.78 GB/s  alloc     0.1 MB  peak-live     0.1 MB
+ondemand skip (validate)         0.01 ms    1.70 GB/s  alloc     0.1 MB  peak-live     0.1 MB
+
+read: 'parse (arena)' minus 'scan' is Stage 2 + materialisation;
+'adapter X' minus 'parse' is the walk the consumer pays on top;
+'ondemand X' is the same questions with no Arena at all.
+
+=== tesla_bench ===
+== Tesla Valve NDJSON & Pack Benchmark (400000 docs, 51.21 MB, std) ==
+   gates: uniform=2000, burst=2000, alt+class=8368; ablations: ngram=false mask=false cluster=false
+1T NDJSON Tape full parse:            17.23 ms    2.97 GB/s
+1T Scan NDJSON Tape parse:            22.96 ms    2.23 GB/s
+1T Scan NDJSON Lazy (OnDemand):      11.69 ms    4.38 GB/s
+1T NibblePrefilter (line-first):       9.92 ms    5.16 GB/s  (Di = 200.0x, hits = 2000)
+1T JsonMask (mask-first) + Choker:     3.94 ms   12.99 GB/s  (hits = 2000)
+1T JsonMask + anchored id:             3.61 ms   14.20 GB/s  (hits = 2000)
+1T JsonMask decides (count only):      3.28 ms   15.61 GB/s  (hits = 2000)
+1T JsonMask alt+class decides:         7.71 ms    6.65 GB/s  (hits = 8368)
+
+-- Manifest Scaling: per-doc 38.40 MB (400000 docs, decode 4.05 ms, build 211.1 ms) -> block 75.2 KB (782 blocks, decode 0.008 ms, build 39.1 ms) --
+   clustered block build: 108.9 ms (785 blocks)
+1T PerDoc Pruned (uniform 1/200):      2.95 ms   17.34 GB/s  (pruned 398000/400000, read 49.57 MB, hits = 2000)
+1T PerDoc Pruned (clustered burst):    1.21 ms   42.39 GB/s  (pruned 398000/400000, read 0.26 MB, hits = 2000)
+1T Block-64K Query (uniform):          5.32 ms    9.63 GB/s  (pruned 1/782, read 51.20 MB, hits = 2000)
+1T Clustered-64K Query (uniform):      0.09 ms  550.92 GB/s  (pruned 780/785, read 0.26 MB, hits = 2000)
+1T Clustered-64K OR Query (alt):       0.27 ms  191.45 GB/s  (pruned 773/785, read 0.68 MB, hits = 5180)
+
+=== venturi_bench ===
+== Venturi Architecture Falsification Suite (std) ==
+   ablations: soa=false vault=false zonemap=false esc_gate=false
+
+[E1] Uniform 1/200 (400000 docs, 46.40 MB, NO clustering)
+   Tesla .tvj Block-64K:   build  45.42 ms | query   4.64 ms | read  46.40 MB (100.0%)
+   Venturi Tier 2 Stripes: build  14.55 ms | query   0.01 ms | read   0.05 MB (0.11%) | catalog 28.89 KB
+   Venturi ZoneMap MIN/MAX:  0.026 ms | read      0 bytes
+
+[E2] Dense Scan (30%), Full Aggregation (100%) & GROUP BY
+   Tape 1T full parse:              29.68 ms ( 1.56 GB/s)
+   Venturi Tier 1 (30% strict):       26.01 ms ( 1.78 GB/s, 1.14x vs Tape)
+   Venturi Tier 1 (30% early-exit):   24.66 ms ( 1.88 GB/s, 1.20x vs Tape)
+   Venturi Tier 1 (100% SUM):         23.87 ms ( 1.94 GB/s, 1.24x vs Tape)
+   Venturi Tier 1 (GROUP BY region):  28.40 ms ( 1.63 GB/s, 1.05x vs Tape)
+
+[E3] Syntax Immunity (20000 pretty objs, \u006fr + shadow keys):   1.96 ms (exact hits=2000)
+
+[E4] Single Giant Document (36.39 MB)
+   Tape full parse:          16.25 ms ( 2.24 GB/s)
+   Venturi Subtree Vaulting:  8.67 ms ( 4.20 GB/s, 1.87x vs Tape)
+
+[E5] Lazy Cracking on 400000 docs (46.40 MB raw)
+   Crack 2 cols (/status, /id):   9.47 ms (50 blobs) | query_lazy():   0.01 ms
+
+[E6] Hot Tail Append: append  0.002 ms | hybrid query (stripes + hot tail):   0.01 ms | matched=2001 (hot_tail_rows=2)

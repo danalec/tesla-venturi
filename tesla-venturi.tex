@@ -1,0 +1,2458 @@
+%% The Tesla-Venturi Duality: Diodic Prefiltering and Laminar Vertical
+%% Projection for High-Throughput JSON Queries
+%%
+%% Unified monograph adapting the diodic-search framework of rgx-paper to
+%% tanukijson v0.3.1 alongside the orthogonal Venturi columnar engine.
+%% Template: single-column 11pt article in classic preprint style.
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amsthm}
+\usepackage{newpxtext}
+\usepackage{newpxmath}
+\usepackage{booktabs,array,tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+%% Colours: tvblue for links, code rules, and the horizontal Tesla axis;
+%% venturiteal for the vertical Venturi axis in diagrams.
+\definecolor{tvblue}{HTML}{1F4E79}
+\definecolor{venturiteal}{HTML}{1B6B5A}
+\hypersetup{colorlinks=true,linkcolor=tvblue,citecolor=tvblue,urlcolor=tvblue,
+  pdftitle={The Tesla-Venturi Duality: Diodic Prefiltering and Laminar Vertical Projection for High-Throughput JSON Queries},
+  pdfauthor={Dan Alec Yamaguchi}}
+
+%% cleveref must be loaded after hyperref.
+\usepackage{cleveref}
+\crefname{lstlisting}{Listing}{Listings}
+
+%% Classic preprint section headings.
+\titleformat{\section}{\large\bfseries}{\thesection}{0.75em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.75em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.75em}{}
+\titlespacing*{\section}{0pt}{2.2ex plus .8ex minus .2ex}{1.2ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{1.8ex plus .6ex minus .2ex}{0.9ex plus .2ex}
+\titlespacing*{\subsubsection}{0pt}{1.5ex plus .5ex minus .2ex}{0.7ex plus .2ex}
+
+\lstdefinestyle{rust}{
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\bfseries\color{tvblue},
+  commentstyle=\itshape\color{gray!70!black},
+  showstringspaces=false,
+  breaklines=true,
+  frame=leftline,
+  framerule=0.6pt,
+  rulecolor=\color{tvblue!45!black},
+  xleftmargin=1.6ex,
+  numbers=left,
+  numbersep=4pt,
+  numberstyle=\tiny\color{gray},
+  aboveskip=8pt,
+  belowskip=4pt,
+}
+\lstdefinelanguage{Rust}{
+  morekeywords={pub,fn,let,mut,unsafe,for,in,as,struct,impl,self,match,
+                if,else,loop,while,return,true,false,where,use,crate,mod,const},
+  morekeywords={i8,i16,i32,i64,isize,u8,u16,u32,u64,usize,f32,f64,bool,Option,Vec,Result,Self},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+\lstset{style=rust}
+
+%% Separate theorem counters so cleveref names every environment accurately.
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\setlength{\emergencystretch}{1.2em}
+
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.6}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries The Tesla--Venturi Duality:\\[0.35em]
+Diodic Prefiltering and Laminar Vertical Projection for High-Throughput JSON Queries}\\[1.3em]
+{\large Dan~Alec~Yamaguchi}\\[0.45em]
+{\scshape Independent Researcher}\\[0.25em]
+{\small\texttt{danalec@gmail.com}\quad\textbullet\quad
+ORCID~\href{https://orcid.org/0009-0002-9725-7779}{0009-0002-9725-7779}}\\[0.7em]
+{\small Preprint --- not peer reviewed; comments welcome.
+Manuscript dated \today.}\\[0.2em]
+{\small Hosted on Zenodo as a 2026 preprint.}\\[0.2em]
+{\small DOI~\href{https://doi.org/10.5281/zenodo.25135908}{10.5281/zenodo.25135908}}\\[0.2em]
+{\small Repository:~\href{https://github.com/danalec/tesla-venturi}{\texttt{github.com/danalec/tesla-venturi}}}\\[0.2em]
+{\small Code:~\href{https://github.com/danalec/tanukijson}{\texttt{github.com/danalec/tanukijson}}
+(\texttt{v0.3.1} measurement snapshot; dual-licensed \texttt{AGPL-3.0-only} + commercial)}
+\end{center}
+
+\vspace{0.8em}
+
+\begin{abstract}
+\noindent
+Analytical and operational queries over JSON and newline-delimited JSON (NDJSON)
+corpora collide with two symmetric performance ceilings. Across hundreds of
+thousands of small JSON records, full RFC~8259 Stage-1+Stage-2 parsing is
+dominated not by raw byte throughput $B/\beta$, but by the per-record
+structural-setup and token-materialization tax $\sigma_{\text{rec}} R$ on
+records that a selective predicate discards. Conversely, horizontal raw-byte
+prefiltering --- adapted from the diodic search architecture of
+\texttt{rgx}~\cite{yamaguchi2026diodic} into \texttt{tanukijson::tesla}
+(\texttt{NibblePrefilter}, \texttt{JsonMask}, \texttt{AndMask},
+\texttt{NumericRangeOp}, 512-bit \texttt{JsonSig512} signatures, and
+\texttt{.tnkp}/\texttt{.tvj} v2 pack stores) --- reaches 114.18--119.30~GB/s
+multi-threaded on bare-metal Windows~11 (Ryzen~9~7950X3D) and 73.86~GB/s on
+CachyOS (Ryzen~7~255), and 589.93~GB/s (Windows~11) / 550.92~GB/s (CachyOS) on
+single-threaded clustered 64~KiB blocks, yet collapses under uniform 1/200 hit
+dispersion (781/782 unclustered blocks hot, 51.20~MB read), 96~B/doc v2
+manifest bloat (38.40~MB over 51.21~MB of 128~B records), dense selectivities
+($s > 15\%\text{--}35\%$), pretty-printing, \texttt{\textbackslash uXXXX}
+escapes, and single giant documents.
+
+We present a unified, dual-tier multiscale framework --- the
+\textbf{Tesla--Venturi duality} --- implemented end-to-end in the zero-dependency
+\texttt{std} Rust engine \texttt{tanukijson v0.3.1}. On the horizontal axis, the
+\textbf{Tesla Valve} combines an abstract-interpretation-sound register-tier
+OR-of-ANDs nibble-cover SIMD filter (\texttt{JsonMask}, achieving local
+candidate diodicity $D_i = 200.0\times$ and zero-parse \texttt{decides}
+settlement) with Structure-of-Arrays (SoA) \texttt{.tnkp} v2 packs
+(\texttt{JTKTVP01}/\texttt{JTKTVM02}), extent-coalesced \texttt{cut\_units} I/O
+planning (\texttt{MAX\_EXTENT\_GAP = 64~KiB}, \texttt{UNIT\_BYTES = 1~MiB}),
+longest-first \texttt{WorkerPool} scheduling, and bounded-descriptor buffered
+streaming (\texttt{BoundedFilePool}). On the orthogonal vertical axis, the
+\textbf{Venturi} engine pairs a stateless register-tier \emph{Laminar Structural
+Projector} (Stage-1 \texttt{SlimBitmasks}, RFC~6901 \texttt{ProjectionPlan},
+BMI2/\texttt{popcnt} Subtree Vaulting, L1/L2 \texttt{ColumnBatch} SoA, and
+\texttt{M\_esc} escape gating) with persistent \emph{Shredded Stripes} (v2
+\texttt{.tvs}/\texttt{.tvc} stripes with \texttt{FOR}/\texttt{DELTA}/\texttt{RLE}/\texttt{INT\_DICT}
+and 1/2/4-bit dictionaries, \texttt{bloom512}/\texttt{JsonSig512}
+\texttt{ZoneMap}s, lossless \texttt{\_residual}, \texttt{hot\_tail.ndjson}, and
+Lazy Cracking). Evaluating both subsystems on two bare-metal hosts (zero WSL2
+runs) against upstream \texttt{simdjson} (\texttt{icelake}) and under seven
+runtime ablations, Venturi Tier~2 cuts uniform 1/200 I/O from 46.40~MB
+(100.0\%) to \textbf{0.05~MB (0.11\%)} at 0.01--0.02~ms (\textbf{2{,}563.38~GB/s}
+vs.\ \texttt{simdjson} 16T on Windows; 216.14~GB/s on CachyOS), Tier~1 MT
+\texttt{SUM} hits \textbf{33.98~GB/s} ($5.03\times$ \texttt{simdjson} threaded
+On-Demand), and Subtree Vaulting accelerates a 36.39~MB document by
+\textbf{4.04$\times$} on Windows ($1.87\times$ on CachyOS). Seventeen theorems in
+core Lean~4 (zero \texttt{sorry}, no Mathlib) certify the nibble cover,
+all-or-nothing disjunctive 4-gram soundness, Subtree Vaulting depth immunity,
+vertical permutation invariance, and lossless schema lattice, and a
+five-question design calculus transfers both mechanisms to wider data systems.
+\end{abstract}
+
+\vspace{0.6em}
+\noindent\textbf{Keywords.} JSON, NDJSON, SIMD, Tesla valve, Venturi tube,
+diodic prefiltering, columnar storage, zone maps, Lean~4, AVX-512.
+\vspace{0.8em}
+
+%% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+%% ============================================================================
+
+\subsection{Two symmetric performance ceilings in JSON query engines}
+High-throughput JSON processors --- spearheaded by \texttt{simdjson}
+\cite{langdale2019simdjson,keiser2024ondemand} and implemented in zero-dependency
+Rust in \texttt{tanukijson} --- organize RFC~8259 parsing~\cite{rfc8259} as a
+vectorised Stage-1 structural scan (computing string, escape, and structural
+character bitmasks at cache-bandwidth speeds) followed by a Stage-2 consumer
+that constructs a 64-bit tape, arena DOM, or on-demand token cursor. On a single
+payload or a dense full-document transformation, that two-stage design pushes
+parsing to multi-gigabyte-per-second throughput.
+
+On real analytical and log-triage workloads, however, JSON engines hit two
+orthogonal ceilings governed by a simple two-term cost law:
+\begin{equation}
+\label{eq:intro-law}
+T_{\text{direct}}(R, B) = \sigma_{\text{rec}}\, R + \frac{B}{\beta} + \varepsilon ,
+\end{equation}
+where $R$ is the number of JSON records (or candidate record boundaries),
+$\sigma_{\text{rec}}$ is the mean per-record setup, structural-index, and
+Stage-2 token-navigation cost, $B$ is payload size in bytes, $\beta$ is inner
+SIMD scan bandwidth, and $\varepsilon$ collects startup terms. When $R$ is large
+and records are short --- our standard 400{,}000-record, 51.21~MB NDJSON stream
+($\bar{r} \approx 128$~bytes/record) --- full Stage-1+Stage-2 \texttt{Tape}
+parsing runs at 3.23~GB/s (15.86~ms) on Windows~11 and 2.97~GB/s (17.23~ms) on
+CachyOS even though Stage-1 bitmasking runs above 17--32~GB/s. Five-sixths of
+wall-clock time is spent decoding structure inside records whose predicate field
+is \texttt{"status":"ok"} when only 0.5\% match \texttt{"status":"error"}.
+
+In an earlier study of prepared-corpus regular-expression search
+(\texttt{rgx-paper}~\cite{yamaguchi2026diodic}), a multiscale architecture
+inspired by Nikola Tesla's 1920 valvular conduit~\cite{tesla1920} broke an
+analogous per-file kernel metadata bottleneck ($\sigma N$) through two stacked
+tiers: a zero-parse SIMD register filter (\emph{microarchitectural diodicity})
+and an extent-coalesced prepared pack store with cache-line-aligned 512-bit
+4-gram signatures (\emph{storage pruning}). Transplanting that horizontal Tesla
+architecture into \texttt{tanukijson::tesla} produces dramatic headline speeds on
+selective NDJSON: \textbf{114.18--119.30~GB/s} multi-threaded on bare-metal
+Windows~11 (73.86~GB/s on CachyOS) and \textbf{589.93~GB/s} (Windows~11) /
+\textbf{550.92~GB/s} (CachyOS) single-threaded over clustered 64~KiB pack blocks.
+
+\subsection{Candidate explosion and the JSON failure envelope}
+Unlike flat source-code grep over 4.4~KiB source files, JSON exposes a sharper,
+symmetric failure envelope whenever queries step outside sparse, clustered
+literals:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Per-record metadata blowup on short JSON lines.} In
+  \texttt{tanukijson::tesla::pack}, each document slot holds 32~B of
+  \texttt{DocMeta} plus a 64~B \texttt{JsonSig512} signature (96~B/doc in v2, vs.\
+  93~B packed in v1). Over 400{,}000 records of 128~B, the per-document manifest
+  expands to \textbf{38.40~MB} --- 75.0\% of the raw corpus! Decoding that
+  manifest alone consumes 4.72~ms on Windows~11 (4.05~ms on CachyOS), and
+  under uniform 1/200 hits, unpruned extent coalescing across surviving rows
+  still reads 49.57~MB of the 51.21~MB payload.
+  \item \textbf{Horizontal block collapse under uniform dispersion.} Coarsening
+  signatures from 1~doc to 64~KiB blocks shrinks the manifest by $512\times$
+  down to \textbf{75.2~KB} (782 blocks, 0.008--0.028~ms decode). Yet each
+  64~KiB block packs $\sim 512$ lines; at uniform selectivity $s = 1/200$,
+  \begin{equation}
+  P_{\text{hot}}(0.005, 512) = 1 - (1 - 0.005)^{512} \approx 92.32\% ,
+  \end{equation}
+  leaving \textbf{781 of 782 blocks hot} (51.20~MB read) once Bloom false
+  positives are included. Prepared unclustered \texttt{.tvj Block-64K} therefore
+  trails stateless raw \texttt{JsonMask} (4.22~ms vs.\ 2.96~ms on Windows~11;
+  5.32~ms vs.\ 3.28~ms on CachyOS).
+  \item \textbf{Dense selectivity, candidate explosion, and RFC~8259 fragility.}
+  In raw-byte prefiltering, admitting a candidate line triggers a Stage-2
+  confirmation callback on that line. When selectivity rises above
+  $s \approx 15\%\text{--}35\%$, or when a query requires typed aggregations
+  (\texttt{SUM}, \texttt{GROUP BY}), short tokens ($<4$~B), numeric comparisons
+  that must respect JSON whitespace or \texttt{\textbackslash uXXXX} escapes, or
+  skipping unprojected subtrees inside a single 36.39~MB document, the
+  horizontal Tesla model either saturates confirmation overhead or refuses the
+  query.
+\end{enumerate}
+
+The thesis of this paper is that horizontal rejection alone solves half the
+problem. Where a Tesla valve~\cite{tesla1920} stops reverse or noise flow by
+turbulent dissipation across fixed baffles, its hydraulic dual --- the
+\emph{Venturi tube} (Giovanni Battista Venturi, 1797~\cite{venturi1797}) ---
+narrows the conduit cross-section ($A_2 < A_1$) so the entire stream accelerates
+laminarly through a constricted throat without flow separation. In
+\texttt{tanukijson v0.3.1}, \textbf{Venturi} (\texttt{tanukijson::venturi})
+realizes that vertical contraction in two concrete tiers: stateless
+register-tier projection (Stage-1 \texttt{SlimBitmasks} $\to$ RFC~6901
+\texttt{ProjectionPlan} $\to$ BMI2/\texttt{popcnt} Subtree Vaulting $\to$ L1/L2
+\texttt{ColumnBatch} SoA) and persistent \emph{Shredded Stripes} (v2
+\texttt{.tvs}/\texttt{.tvc} stripes with bit-packed encodings, 512-bit Bloom /
+\texttt{JsonSig512} \texttt{ZoneMap}s, lossless \texttt{\_residual}, append-only
+\texttt{hot\_tail.ndjson}, and Lazy Cracking). Neither physics device predicts
+cycles or bandwidth; together they give an exact multiscale design grammar for
+moving bounded work horizontally out of a record stream or vertically out of
+wide JSON schemas.
+
+\subsection{Contributions}
+Everything in this monograph is implemented in \texttt{tanukijson v0.3.1}
+(commit \texttt{494d19b}, zero external dependencies), benchmarked natively on
+bare-metal Windows~11 and CachyOS (zero virtualized WSL2 runs), and accompanied
+by machine-checked proofs in Lean~4:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{A unified multiscale transport model and strict demarcation
+  (\Cref{sec:theory,sec:predictions}).} We adapt the two-term transport equation,
+  the scale-separation proposition ($\rho$-bound $1+\rho$ vs.\ $1+\rho^{-1}$),
+  the coupled Amdahl diodicity lemma, and the queueing/continuum exclusion
+  boundary of \texttt{rgx-paper}~\cite{yamaguchi2026diodic} to RFC~8259 JSON,
+  pairing them with four vertical Venturi metrics ($V_c, \eta_L, P_{\text{hot}},
+  \mu$) and seven testable cross-host cost-model predictions.
+  \item \textbf{Unified mathematical foundations backed by Lean~4
+  (\Cref{sec:math,app:lean}).} Beyond analytical bounds for hermetic slice
+  equivalence, coupled diodicity, mutation break-even $Q^*(\mu)$, and
+  abstract-interpretation candidate suppression, seventeen theorems in core
+  Lean~4.35.0 (zero \texttt{sorry}, no Mathlib) prove 8-plane nibble-cover
+  exactness, all-or-nothing disjunctive 4-gram pruning, Subtree Vaulting depth
+  safety, vertical permutation invariance, and the lossless type-promotion
+  lattice.
+  \item \textbf{Dual-tier storage and microarchitectural realization in
+  \texttt{tanukijson v0.3.1} (\Cref{sec:storage,sec:microarch,sec:io}).}
+  Full binary and SIMD kernel treatment of the Tesla subsystem
+  (\texttt{JsonMask}, \texttt{AndMask}, \texttt{NumericRangeOp},
+  \texttt{JsonSig512} SoA with \texttt{RANK} filtering and digit\slash non-digit
+  banks, \texttt{JTKTVP01}\slash\texttt{JTKTVM02} packs, \texttt{cut\_units} extent
+  coalescing, \texttt{BoundedFilePool}, and zero-trust CRC accounting) alongside
+  Venturi Tier~1 and Tier~2 (\texttt{TNKVS002}\slash\texttt{TNKVC002}).
+  \item \textbf{Bare-metal dual-host evaluation and ablations
+  (\Cref{sec:eval}).} Live measurements on native Windows~11
+  (Ryzen~9~7950X3D) and native CachyOS (Ryzen~7~255), head-to-head runs vs.\
+  upstream \texttt{simdjson} (\texttt{icelake}), and seven isolated runtime
+  ablations (\texttt{TANUKIJSON\_ABLATE\_*} and \texttt{VENTURI\_ABLATE\_*}),
+  with honest Pass/Fail/Partial reporting.
+  \item \textbf{Break-even phase diagrams and 12-workload synthesis
+  (\Cref{sec:regimes}).} Empirical cumulative-cost break-even curves ($Q^*$
+  crossing at $0.4\text{--}34$ queries) and the 2D $(Q,s)$ operating map,
+  including explicit stand-down rules for both Tesla and Venturi.
+  \item \textbf{The five-question design calculus (\Cref{sec:calculus}).}
+  Adapts \texttt{rgx-paper}'s operational five-question design method to JSON
+  systems, worked across \texttt{JsonMask}, \texttt{PackStore},
+  \texttt{WorkerPool}\slash\texttt{BoundedFilePool}, and Venturi Tier~1\slash Tier~2.
+\end{enumerate}
+
+\subsection{Claims, evidence, and falsifiers}
+\label{sec:claims}
+\Cref{tab:claims} separates every claim of this paper by kind, evidence source,
+and concrete falsifier, carrying forward \texttt{rgx-paper}'s strict rule that
+non-separating or failing gates are published verbatim rather than omitted.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Claims of this paper classified by kind, formal or empirical support,
+and explicit falsifier. Performance rows are count-parity gated against a full
+RFC~8259 parse.}
+\label{tab:claims}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\toprule
+\textbf{Claim} & \textbf{Kind} & \textbf{Evidence class} & \textbf{What would falsify it} \\
+\midrule
+8-plane \path{compile_nibble_cover} decides \texttt{ByteClass} iff $\le 8$ distinct high-nibble row masks exist, and OR-of-ANDs \texttt{JsonMask} has zero false negatives
+  & correctness & proved (\Cref{thm:nibble}; Lean \path{NibbleCover.lean}) & a byte misclassified by a valid cover, or a matching offset dropped by \texttt{JsonMask} \\
+All-or-nothing disjunctive 4-gram pruning is sound iff every branch yields a non-zero \texttt{JsonSig512}
+  & correctness & proved (\Cref{thm:or-prune}; Lean \path{DisjunctivePrune.lean}) & a matching doc pruned by \texttt{containsAnyQuery}, or omitting a $<4$~B branch remaining sound \\
+In-slice borrowed pack execution equals direct NDJSON parsing modulo canonical boundary assumptions
+  & equivalence & constructive construction (\Cref{thm:equivalence}) + count parity & a canonical pack record returning a different hit count or field value than direct NDJSON \\
+Stage-1 \texttt{M\_str} masking preserves brace depth and 64~B Subtree Vaulting never overshoots when $d - \mathrm{popcnt}(M_{\text{close}}) > d_0$
+  & correctness & proved (\Cref{thm:vault}; Lean \path{SubtreeVault.lean}) & a depth mismatch caused by string-interior braces, or a skip crossing $d_0$ \\
+Vertical columnar I/O is permutation-invariant while horizontal blocks hit $M/M$ hot under 1/block dispersion
+  & invariant & proved (\Cref{thm:perm-inv,prop:lattice}; Lean \path{PermutationInvariance.lean}) & a row permutation altering $V_{\text{bytes}}$, or a 1-hit-per-block horizontal corpus pruning blocks \\
+\texttt{tesla} hits 589.93 / 550.92~GB/s (1T clustered) and 119.30 / 73.86~GB/s (MT raw), while collapsing to 51.20~MB read (781/782 hot) on unclustered 1/200
+  & performance & measured (Host~A Win11 + Host~B CachyOS, \Cref{tab:tesla-main,tab:tesla-ablation}) & a parity-gated rerun on the same hardware violating the pruning or ablation effects \\
+\texttt{venturi} Tier~2 reads 0.05~MB (0.11\%) on uniform 1/200, Tier~1 MT \texttt{SUM} hits 33.98~GB/s (5.03$\times$ \texttt{simdjson}), Vault hits 4.04$\times$ Win11 (1.87$\times$ CachyOS), while 1T E2 hits only 1.15--1.27$\times$
+  & performance & measured (Host~A Win11 + Host~B CachyOS, \Cref{tab:venturi-eval,tab:venturi-ablation}) & hiding the 1T E2 FAIL ($<2.5\times$) or E4 CachyOS PARTIAL ($<3\times$), or a rerun breaking E1/E3/E5/E6 \\
+Tesla valve (1920) and Venturi tube (1797) provide asymmetric-flow vs.\ constricted-throat design vocabulary
+  & analogy & architectural vocabulary only & inapplicable; fluid dynamics predicts zero CPU cycles or NVMe latencies \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ============================================================================
+\section{Multiscale Cost Model and the Tesla--Venturi Duality}
+\label{sec:theory}
+%% ============================================================================
+
+\subsection{Background: Tesla's valvular conduit and Venturi's convergent throat}
+Nikola Tesla's 1920 U.S.\ Patent~1{,}329{,}559~\cite{tesla1920} describes a
+\emph{valvular conduit} with no moving parts: an asymmetric chain of alternating
+chambers and lateral loops in which forward fluid flows cleanly along the central
+axis while reverse pressure forces eddies around each loop and against the
+oncoming stream, creating high net resistance in one direction only. The solid-state
+analogue is the semiconductor diode: a passive two-terminal element whose impedance
+depends sharply on flow direction.
+
+Giovanni Battista Venturi's 1797 hydraulic treatise~\cite{venturi1797} studies an
+orthogonal geometry: a smooth converging--diverging tube. By continuity of
+incompressible laminar flow ($A_1 v_1 = A_2 v_2$), reducing cross-sectional
+area from $A_1$ to $A_2 < A_1$ accelerates the entire surviving stream through a
+constricted \emph{throat} at velocity $v_2 = (A_1/A_2) v_1$ without boundary-layer
+separation or turbulent vortex shedding, recovering pressure smoothly through a
+diffuser. Both physical devices work solely through shape --- fixed internal
+geometry paired with conservation laws.
+
+\subsection{Demarcation: analogy versus inspiration}
+Because physical metaphors in systems papers are easily over-claimed, we draw a
+hard epistemic boundary identical to \texttt{rgx-paper}~\cite{yamaguchi2026diodic}:
+
+\paragraph{Where Tesla is literal and where it is organizational.}
+At the \textbf{register tier} (\texttt{JsonMask}, \texttt{AndMask},
+\texttt{JsonSig512}), computation is \emph{functionally asymmetric}: branchless
+8-plane nibble shuffles and 512-bit \texttt{AND}-subset checks collapse non-matching
+offsets inside SIMD lanes in constant cycles while admitting matching candidates to
+structural verification or zero-parse \texttt{decides} settlement. At the
+\textbf{storage tier} (\texttt{.tnkp}/\texttt{.tvj} packs, \texttt{Manifest} v2
+SoA), there is no dissipative diode: moving document ingestion out of query time
+and coalescing surviving byte extents is \emph{asymmetric work organization}
+and amortisation. Similarly, Venturi's \textbf{Stage-1/Subtree Vaulting/SoA projector}
+literally contracts register width (packing 2{,}048 rows of projected columns
+into 66.5~KiB L1/L2 vectors and jumping 64~B of skipped JSON subtrees per
+\texttt{popcnt}), whereas \texttt{.tvs} shredded stripes organize columns on disk to
+achieve $V_c \gg 1$ read contraction.
+
+\paragraph{Physics predicts zero timings.}
+Fluid equations (Navier--Stokes, Bernoulli pressure recovery, kinematic wave
+models) predict nothing about AVX-512 instruction ports, L1D cache thrashing,
+NTFS filter drivers, or \texttt{tmpfs} memcpy rates. Every quantitative bound in
+this paper is derived from discrete operation counts, bit-set algebra, memory-byte
+accounting, and paired bare-metal benchmarks.
+
+\subsection{Two-term transport model for JSON corpora}
+Consider a JSON or NDJSON corpus totaling $B$ bytes across $R$ records
+(mean record width $\bar{r} = B/R$; for a single giant document $R=1, B=36.39$~MB).
+
+\subsubsection{Direct full-parse and stateless Tesla models}
+Parsing every record via Stage-1 scanning plus Stage-2 \texttt{Tape} or
+\texttt{TokenOndemand} traversal incurs:
+\begin{equation}
+\label{eq:twoterm}
+T_{\text{direct}}(R, B) = \sigma_{\text{rec}}\, R + \frac{B}{\beta_{\text{direct}}} + \varepsilon_{\text{direct}} ,
+\end{equation}
+where $\sigma_{\text{rec}}$ captures per-record JSON object entry/exit, root/field
+tape allocation, cursor reset, and key matching, while $B/\beta_{\text{direct}}$
+is linear byte scanning and UTF-8/structural indexing. Stateless horizontal
+prefiltering (\texttt{JsonMask} / \texttt{NibblePrefilter}) keeps $R$ records
+in raw memory and runs a SIMD mask at bandwidth $\beta_{\text{mask}} \gg
+\beta_{\text{direct}}$, invoking Stage-2 confirmation only on $s R$ surviving
+rows:
+\begin{equation}
+\label{eq:twoterm-stateless}
+T_{\text{tv-stat}}(R, B, s) = s\,\sigma_{\text{verify}}\, R + \frac{B}{\beta_{\text{mask}}} + \varepsilon_{\text{stat}} ,
+\end{equation}
+or zero $\sigma_{\text{verify}}$ altogether when \texttt{JsonMask::decides} is
+true for canonical schema-fixed literals (\path{count_decided_lines}).
+
+\subsubsection{Prepared Tesla pack transport model}
+Under a prepared \texttt{.tnkp}/\texttt{.tvj} v2 pack store spanning $P$ packs and
+$M$ coarse blocks of mean size $\bar{b} = B/M$, the Stage-2 record stream is
+replaced by an in-memory SoA \texttt{JsonSig512} manifest filter over $M_{\text{idx}}$
+indexed units ($M_{\text{idx}} = R$ for \texttt{PerDoc}; $M_{\text{idx}} = M$
+for \texttt{Block-64K}) plus coalesced byte extents covering the hot fraction
+$p_{\text{hot}} \in [0,1]$:
+\begin{equation}
+\label{eq:twoterm-tv}
+T_{\text{tv-pack}}(R, B, s) = \sigma_{\text{sig}}\, M_{\text{idx}}
+  + \frac{p_{\text{hot}}\, B}{\beta_{\text{pack}}}
+  + s\,\sigma_{\text{verify}}\, R + \varepsilon_{\text{pack}} ,
+\end{equation}
+where $\sigma_{\text{sig}}$ is the cost of probing one 64-byte \texttt{JsonSig512}
+word in AVX-512/AVX2 with 4-ahead software prefetch, and $\beta_{\text{pack}}$
+is the combined extent-read plus inner \texttt{JsonMask} throughput over surviving
+slices. Crucially, $\beta_{\text{pack}}$ need not exceed $\beta_{\text{mask}}$
+--- in fact on unclustered files buffered reading plus mask evaluation can have
+$\beta_{\text{pack}} \le \beta_{\text{mask}}$; the win comes from driving
+$p_{\text{hot}}\,B \ll B$ while keeping $M_{\text{idx}} \ll R$.
+
+\subsubsection{Venturi Tier~1 and Tier~2 transport models}
+When horizontal rejection fails --- either $s$ is dense ($s > s^*$), uniform
+dispersion forces $p_{\text{hot}} \to 1$, or a single giant object has $R=1$ ---
+Venturi contracts the vertical dimension $W \to w_{\text{active}} = W/V_c$:
+\begin{align}
+T_{\text{ven-1}}(R, B, V_c) &= \frac{B}{\beta_{\text{stage1}}}
+  + \frac{B / V_c}{\beta_{\text{soa}}(V_c)} + \sigma_{\text{batch}}\, \lceil R / 2048 \rceil + \varepsilon_{\text{v1}} , \label{eq:ven1-law} \\
+T_{\text{ven-2}}(R, B, s, V_c) &= \sigma_{\text{zm}}\, S_{\text{stripes}}
+  + p_{\text{stripe}}\left(\frac{B_{\text{pred}}}{\beta_{\text{col}}} + s\,\frac{B_{\text{proj}}}{\beta_{\text{sparse}}}\right) + \varepsilon_{\text{v2}} , \label{eq:ven2-law}
+\end{align}
+where $S_{\text{stripes}} = \lceil R / 16384 \rceil$ is the number of v2 stripes,
+$p_{\text{stripe}} \in [0,1]$ is the fraction surviving typed \texttt{ZoneMap} /
+512-bit Bloom / dictionary masks, $B_{\text{pred}}$ are bit-packed predicate
+bytes (e.g.\ 1-bit dictionary codes, 50~KB for 400{,}000 rows), and
+$s\,B_{\text{proj}}$ are late-materialized projection bytes via
+\texttt{SparseU64Reader}. Note that for single-document Subtree Vaulting, the
+second term of \eqref{eq:ven1-law} falls directly with $1/V_c$ because Stage-1
+masks permit skipping unprojected JSON subtrees 64~bytes per \texttt{popcnt}.
+
+\begin{proposition}[Scale separation of the per-record parsing tax]
+\label{prop:separation}
+Let $\rho = \dfrac{\sigma_{\text{rec}}\, R}{B / \beta_{\text{direct}}}$ denote
+the ratio of per-record parsing/navigation overhead to linear byte scanning in
+\eqref{eq:twoterm}. Holding inner scan bandwidth $\beta_{\text{direct}}$ fixed
+while eliminating per-record setup caps speedup at
+\begin{equation}
+S_{\text{elim-tax}} \le 1 + \rho ,
+\end{equation}
+whereas optimizing the inner Stage-1 byte scanner to infinite speed
+($\beta_{\text{direct}} \to \infty$) while retaining per-record Stage-2 setup
+caps speedup at
+\begin{equation}
+S_{\text{inf-scan}} \le 1 + \rho^{-1} .
+\end{equation}
+\end{proposition}
+\begin{proof}
+Divide $T_{\text{direct}} = B/\beta_{\text{direct}}\,(\rho + 1) + \varepsilon$
+by $B/\beta_{\text{direct}} + \varepsilon \ge B/\beta_{\text{direct}}$ to obtain
+$S_{\text{elim-tax}} \le 1 + \rho$, and divide by $\sigma_{\text{rec}} R +
+\varepsilon \ge \sigma_{\text{rec}} R$ to obtain
+$(1 + \rho)/\rho = 1 + \rho^{-1}$.
+\end{proof}
+
+\begin{remark}[Concrete reading of $\rho$ in \texttt{tanukijson}]
+On 400{,}000 short 128~B NDJSON records (51.21~MB), Stage-1 SIMD structural
+scanning alone finishes at $\sim$17--32~GB/s ($\approx 1.6\text{--}3.0$~ms),
+while full 1T \texttt{Tape} construction takes 15.86--17.23~ms: hence
+$\rho \approx 4\text{--}9 \gg 1$, so speeding up Stage-1 further gives at most
+$1 + \rho^{-1} \approx 1.1\text{--}1.25\times$ unless per-record parsing is
+bypassed horizontally (\texttt{JsonMask}, 2.96~ms) or amortized vertically (\texttt{Venturi}
+stripes, 0.01--0.02~ms). Conversely, on the 36.39~MB single document ($R=1$, E4),
+$\rho \ll 1$, so pack manifests save nothing and speedup requires vertical
+subtree skipping (\texttt{Subtree Vaulting}, $4.04\times$ on Win11).
+\end{remark}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Stage accounting decomposition across \texttt{tanukijson v0.3.1},
+mapping each symbolic term of \eqref{eq:twoterm}--\eqref{eq:ven2-law} to source
+modules and empirical magnitudes.}
+\label{tab:cost}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+\textbf{Term} & \textbf{Mechanism} & \textbf{Code location in \texttt{tanukijson}} & \textbf{Measured scale (Win11 / CachyOS)} \\
+\midrule
+$\sigma_{\text{rec}} R$ & Per-record Tape / OnDemand setup & \path{tape.rs}, \path{token_ondemand.rs} & $\sim 12.9\text{--}14.3$~ms on 400k NDJSON (1T) \\
+$B / \beta_{\text{stage1}}$ & Vectorised quote/escape/structural mask & \path{src/json_scan/}, \texttt{SlimBitmasks} & 17--33~GB/s (1.5--3.0~ms / 51.21~MB) \\
+$B / \beta_{\text{mask}}$ & OR-of-ANDs nibble cover \texttt{JsonMask} & \path{src/tesla/mask.rs} & 17.31 / 15.61~GB/s (1T), 119.30 / 73.86~GB/s (MT) \\
+$\sigma_{\text{sig}} M_{\text{idx}}$ & SoA \texttt{JsonSig512} probe ($4\times$ prefetch) & \path{src/tesla/ngram.rs}, \path{pack.rs} & 4.72~ms (400k docs) $\to$ 0.008--0.028~ms (782 blocks) \\
+$p_{\text{hot}} B / \beta_{\text{pack}}$ & Coalesced \texttt{cut\_units} read + verify & \path{src/tesla/pack.rs}, \path{store.rs} & 0.26~MB clustered vs.\ 51.20~MB unclustered \\
+$(B/V_c)/\beta_{\text{soa}}$ & Subtree Vault + L1/L2 \texttt{ColumnBatch} & \path{src/venturi/projector.rs}, \path{batch.rs} & $4.04\times / 1.87\times$ giant doc; 33.98~GB/s MT \texttt{SUM} \\
+$\sigma_{\text{zm}} S + p_{\text{s}}\dots$ & Stripe \texttt{ZoneMap} + \texttt{SparseU64Reader} & \path{src/venturi/stripe.rs}, \path{store.rs} & 0.02 / 0.01~ms, 0.05~MB (0.11\%) on E1 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Continuum limit, queue dynamics, and the \texttt{WorkerPool} boundary}
+\label{sec:queue}
+\texttt{rgx-paper}~\cite{yamaguchi2026diodic} notes two clean boundaries that
+separate discrete transport scheduling from continuous partial differential
+equations. Both transfer directly to \texttt{tanukijson}:
+
+\begin{remark}[Continuum-limit exclusion]
+\label{rem:nse}
+Macroscopic traffic and continuum hydraulics model particle densities via
+hyperbolic conservation laws --- Lighthill--Whitham--Richards~\cite{lwr1955} and
+Richards~\cite{richards1956} --- or Navier--Stokes momentum equations in pipes.
+Neither continuum PDE describes a thread pool pulling discrete, indivisible
+slices (\texttt{NdjsonUnit} chunks from \path{cut_ndjson_units} or \texttt{Unit}
+extents up to \texttt{UNIT\_BYTES = 1~MiB} from \path{cut_units}). Slice completion
+is discrete and lumpy: a small number of cores ($P \le 32$) contend on an atomic
+work cursor and complete variable-work slices whose tail variance is governed by
+order statistics, not fluid viscosity.
+\end{remark}
+
+\begin{remark}[Queueing discipline on \texttt{WorkerPool} and \texttt{BoundedFilePool}]
+\label{rem:littl}
+Both \texttt{tesla::store} and \texttt{venturi::store} execute parallel unit lists
+via \texttt{tanukijson::pool::WorkerPool} and open pack/stripe files through
+\texttt{tanukijson::mmap::BoundedFilePool} (capped at 16 open descriptors with
+LRU eviction). By Little's law~\cite{little1961}, $L = \lambda W$, the bounded
+16-FD pool caps concurrent in-flight file descriptors independently of corpus
+pack count, while sorting \texttt{Unit} and \texttt{NdjsonUnit} slices in
+\emph{longest-first} (\texttt{Reverse(u.len)}) order applies Longest Processing
+Time (LPT) scheduling to shrink tail stragglers near query completion --- behavior
+analyzed rigorously in discrete queueing theory~\cite{kingman1962,halfinwhitt1981,dai1995,leboudec2001}
+rather than continuum fluid dynamics.
+\end{remark}
+
+\subsection{Where each quantity lands in \texttt{tanukijson v0.3.1}}
+Every symbol in \eqref{eq:twoterm}--\eqref{eq:ven2-law} corresponds directly to an
+auditable artifact in the repository (\path{tanukijson/src/}):
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item $B/\beta_{\text{stage1}}$ lives in \path{src/json_scan/}
+  (\texttt{SlimBitmasks}, \texttt{bs\_block\_bits}, \path{scan_slim_bitmasks_par}
+  above 8~MiB).
+  \item $\sigma_{\text{rec}} R$ and $B/\beta_{\text{direct}}$ live in
+  \path{src/tape.rs}, \path{src/token_ondemand.rs}, and \path{src/ondemand.rs}.
+  \item Horizontal register rectification ($B/\beta_{\text{mask}}$ and $D_i$)
+  lives in \path{src/tesla/prefilter.rs} and \path{src/tesla/mask.rs}
+  (\texttt{JsonMask}, \texttt{AndMask}, \texttt{NumericRangeOp},
+  \texttt{decides}).
+  \item Horizontal storage pruning ($\sigma_{\text{sig}}$, $M_{\text{idx}}$,
+  $p_{\text{hot}}$, \texttt{cut\_units}) lives in \path{src/tesla/ngram.rs},
+  \path{src/tesla/pack.rs}, and \path{src/tesla/store.rs}.
+  \item Vertical Tier~1 contraction ($V_c$, Subtree Vaulting, \texttt{ColumnBatch},
+  \texttt{M\_esc} gate) lives in \path{src/venturi/plan.rs}, \path{batch.rs}, and
+  \path{projector.rs}.
+  \item Vertical Tier~2 stripes ($S_{\text{stripes}}$, \texttt{ZoneMap},
+  \texttt{bloom512}, \texttt{\_residual}, Lazy Cracking, \texttt{hot\_tail.ndjson})
+  live in \path{src/venturi/stripe.rs} and \path{src/venturi/store.rs}.
+\end{itemize}
+
+\subsection{The ten-axis Tesla--Venturi duality and Venturi metrics}
+\label{sec:duality}
+\Cref{fig:duality} and \Cref{tab:duality} lay out the full ten-axis geometric
+inversion between the horizontal Tesla subsystem and the vertical Venturi
+subsystem inside \texttt{tanukijson v0.3.1}.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+    tbox/.style={draw=tvblue,fill=tvblue!7,rounded corners=1.4pt,align=center,inner xsep=4pt,inner ysep=3pt,minimum height=8mm},
+    vbox/.style={draw=venturiteal,fill=venturiteal!8,rounded corners=1.4pt,align=center,inner xsep=4pt,inner ysep=3pt,minimum height=8mm},
+    nbox/.style={draw=gray!70,fill=gray!8,rounded corners=1.4pt,align=center,inner xsep=4pt,inner ysep=3pt,minimum height=8mm},
+    ar/.style={-{Latex[length=1.8mm]},thick},
+    hd/.style={font=\small\bfseries,align=center}
+  ]
+  \node[hd,text=tvblue] at (38,34) {Horizontal Axis: Tesla Valve (\texttt{tanukijson::tesla})};
+  \node[nbox,text width=24mm] (t_in) at (12,20) {Raw NDJSON /\\\texttt{.tnkp} 64~KiB Blocks};
+  \node[tbox,text width=26mm] (t_flt) at (42,20) {\texttt{JsonSig512} /\\\texttt{JsonMask} (bytes)};
+  \node[nbox,text width=22mm] (t_out) at (70,20) {Parser on\\$s \cdot R$ rows};
+  \node[tbox,text width=24mm] (t_rej) at (42,4) {Rejected $(1-s)R$\\($D_i = N_{\text{raw}}/N_{\text{adm}}$)};
+  \draw[ar,tvblue] (t_in) -- (t_flt);
+  \draw[ar,tvblue] (t_flt) -- node[above,font=\scriptsize]{$s\ll 0.1$} (t_out);
+  \draw[ar,tvblue,dashed] (t_flt) -- (t_rej);
+
+  \draw[gray!45,dashed] (84,-3) -- (84,37);
+
+  \node[hd,text=venturiteal] at (130,34) {Vertical Axis: Venturi (\texttt{tanukijson::venturi})};
+  \node[nbox,text width=22mm] (v_in) at (98,20) {Full JSON\\width $W$};
+  \node[vbox,text width=28mm] (v_thr) at (129,20) {Stage-1 / \texttt{.tvs} Stripes\\($V_c = W / w_{\text{active}}$)};
+  \node[vbox,text width=26mm] (v_out) at (162,20) {\texttt{ColumnBatch} SoA\\+ \texttt{ZoneMap} / Bloom};
+  \node[vbox,text width=32mm] (v_drop) at (129,4) {Untouched columns \&\\vaulted subtrees ($1 - 1/V_c$)};
+  \draw[ar,venturiteal] (v_in) -- (v_thr);
+  \draw[ar,venturiteal] (v_thr) -- node[above,font=\scriptsize]{$s \in (0,1]$} (v_out);
+  \draw[ar,venturiteal,dashed] (v_thr) -- (v_drop);
+\end{tikzpicture}%
+}
+\caption{The Tesla--Venturi duality in \texttt{tanukijson v0.3.1}. Left (blue):
+the Tesla Valve prunes horizontally across records and 64~KiB blocks before
+RFC~8259 parsing. Right (teal): Venturi narrows the vertical cross-section to
+active columns and BMI2/\texttt{popcnt}-vaulted subtrees.}
+\label{fig:duality}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{The ten axes of the Tesla--Venturi duality in \texttt{tanukijson v0.3.1}.}
+\label{tab:duality}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.39\linewidth}@{}}
+\toprule
+\textbf{Axis} & \textbf{Tesla Valve (\texttt{tanukijson::tesla})} & \textbf{Venturi (\texttt{tanukijson::venturi})} \\
+\midrule
+1. Core bet & Reject early: 90--99.9\% of docs are noise; choke before Stage-2 parse & Narrow the throat: 15--100\% of rows (or uniform hits) pass; touch only active columns \\
+2. Pruning axis & Horizontal (drop lines, docs, or 64~KiB blocks) & Vertical (project active paths/columns + typed zone maps / Bloom) \\
+3. Predicate domain & Exact raw literals $\ge 4$~B, byte-class \& monotonic range masks & Typed comparisons ($>$, $<$, $\ne$, \texttt{BETWEEN}), $<4$~B codes, \texttt{IS NULL}, \texttt{SUM/GROUP BY} \\
+4. Execution substrate & Raw UTF-8 bytes (\texttt{JsonMask}, \texttt{AndMask}, \texttt{NibblePrefilter}, \texttt{JsonSig512}) & Stage-1 structural masks (\texttt{SlimBitmasks}: quotes, escapes, \texttt{\{\}[]:,}) \\
+5. Syntax immunity & Assumes compact canonical layout; sensitive to spacing/escapes & Exact per RFC~8259 by construction: immune to pretty-print, \texttt{\textbackslash uXXXX}, and string-nested JSON \\
+6. Metadata scale & $\mathcal{O}(R)$ per-doc (96~B/doc v2 $\to$ 38.40~MB on 400k docs) & $\mathcal{O}(S_{\text{stripes}}\times C)$ per 16{,}384-row stripe (28.89~KB catalog on 400k docs) \\
+7. Uniform dispersion & Collapses without prior physical reclustering & Permutation-invariant: columnar read touches $0.11\%$ regardless of row order \\
+8. Lifecycle \& $Q^*$ & Immutable offline packs; higher warm-RAM $Q^*$ & Zero-build Tier~1 ($Q^*=1$); hot tail + Lazy Cracking in Tier~2 ($Q^*\approx 0.4\text{--}3.1$) \\
+9. Memory model & Per-surviving-row callback + lazy \texttt{ParserScratch} & L1/L2-sized \texttt{ColumnBatch} SoA (2{,}048 rows) + \texttt{SelectionMask} \\
+10. Single giant doc & Out of scope (no line boundaries to prune) & Native support: BMI2/\texttt{popcnt} Subtree Vaulting over Stage-1 masks \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We quantify performance across both axes using four primary metrics alongside
+the horizontal \textbf{Diodicity} $D_i = N_{\text{raw}} / N_{\text{admitted}} \ge 1$:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Vertical Contraction Factor ($V_c$):} $V_c = W / w_{\text{active}}$,
+  where $W$ is mean raw JSON width and $w_{\text{active}}$ is effective bytes
+  touched in predicate and late-materialized columns (in E1, reading 1-bit
+  \texttt{/status} plus 2{,}000 sparse 8~B \texttt{/id} values reads $0.05$~MB of
+  $46.40$~MB, yielding $V_c \approx 928\times$).
+  \item \textbf{Laminar Efficiency ($\eta_L$):}
+  $\eta_L = (B_{\text{active}} / \mathrm{BW}_{\text{mem}}) / T_{\text{actual}} \in (0,1]$,
+  measuring how closely execution approaches streaming memory bandwidth over
+  touched bytes.
+  \item \textbf{Uniform Block Survival Probability ($P_{\text{hot}}$):}
+  For horizontal blocks of size $B_{\text{blk}}$ holding $k = \lfloor B_{\text{blk}} / \bar{r}\rfloor$
+  i.i.d.\ records at selectivity $s$, $P_{\text{hot}}(s,k) = 1 - (1-s)^k$. With
+  $B_{\text{blk}} = 65{,}536$~B and $\bar{r} = 128$~B ($k=512, s=0.005$),
+  $P_{\text{hot}} = 1 - 0.995^{512} \approx 92.32\%$, and together with
+  per-block 4-gram Bloom false positives yields the empirical \textbf{781 of
+  782 blocks hot} (51.20~MB read).
+  \item \textbf{Metadata Overhead Ratio ($\mu$):}
+  $\mu_{\text{tv-doc}} = 96 / \bar{r}$ vs.\ $\mu_{\text{venturi}} = \text{catalog bytes}/B$.
+  On 400{,}000 short records, $\mu_{\text{tv-doc}} = 38.40/51.21 = \mathbf{75.0\%}$,
+  whereas $\mu_{\text{venturi}} = 28.89\text{ KB}/46.40\text{ MB} = \mathbf{0.062\%}$
+  --- an overhead reduction exceeding $1{,}200\times$.
+\end{enumerate}
+
+%% ============================================================================
+\section{Cost-Model Predictions vs.\ Measurements}
+\label{sec:predictions}
+%% ============================================================================
+
+Every quantitative prediction of \Cref{sec:theory} corresponds to an explicit
+measurement in \Cref{sec:eval} (\path{artifacts/INDEX.md}), evaluated across
+two bare-metal hosts: \textbf{Host~A} (native Windows~11 Pro~N, Ryzen~9~7950X3D)
+and \textbf{Host~B} (native CachyOS Linux, Ryzen~7~255), with zero virtualized
+WSL2 runs. Adopting \texttt{rgx-paper}'s strict honesty rule,
+\Cref{tab:predictions} records both confirmed predictions and negative or
+partially failing outcomes.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{Cost-model predictions mapped to bare-metal Host~A (Windows~11,
+Ryzen~9~7950X3D) and Host~B (CachyOS, Ryzen~7~255) measurements and verdicts.}
+\label{tab:predictions}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Prediction (\Cref{sec:theory})} & \textbf{Measurement protocol} & \textbf{Hosts} & \textbf{Observed result \& verdict} \\
+\midrule
+$\rho \gg 1$ on short NDJSON: skipping $\sigma_{\text{rec}} R$ beats full Stage-2 \texttt{Tape}
+  & 400k NDJSON \texttt{Tape} vs.\ \texttt{JsonMask} (\texttt{tesla\_bench})
+  & Win11 + CachyOS
+  & \emph{Confirmed}: \texttt{Tape} 15.86 / 17.23~ms vs.\ \texttt{JsonMask} 2.96 / 3.28~ms ($5.36\times / 5.25\times$); MT 119.30 / 73.86~GB/s \\
+$\rho \ll 1$ on 1 giant doc: pack stores cannot help, vertical Vault wins
+  & E4 36.39~MB document (\texttt{venturi\_bench})
+  & Win11 + CachyOS
+  & \emph{Split}: Win11 \textbf{PASS} (4.22 vs.\ 17.04~ms, $4.04\times$); CachyOS \textbf{PARTIAL} (8.67 vs.\ 16.25~ms, $1.87\times < 3\times$ gate) \\
+Metadata ratio $\mu_{\text{tv-doc}} \approx 75\%$ vs.\ $\mu_{\text{venturi}} < 0.1\%$
+  & Manifest / catalog byte accounting
+  & Win11 + CachyOS
+  & \emph{Confirmed}: v2 PerDoc 38.40~MB (75.0\%) $\to$ Block-64K 75.2~KB (0.15\%) $\to$ Venturi \texttt{.tvc} 28.89~KB (0.062\%) \\
+Uniform $P_{\text{hot}}(0.005, 512) > 92\%$ forces full I/O on unclustered \texttt{.tvj}
+  & \texttt{.tvj Block-64K} vs.\ \texttt{Clustered-64K} uniform 1/200
+  & Win11 + CachyOS
+  & \emph{Confirmed}: unclustered reads 51.20~MB (781/782 hot, 4.22 / 5.32~ms); clustered reads 0.26~MB (780/785 pruned, 0.09 / 0.09~ms) \\
+Vertical permutation invariance defeats uniform 1/200 dispersion
+  & E1 unclustered 400k (46.40~MB) \texttt{.tvs} vs.\ \texttt{.tvj}
+  & Win11 + CachyOS
+  & \emph{Confirmed}: \texttt{.tvs} reads \textbf{0.05~MB (0.11\%)} at 0.02 / 0.01~ms vs.\ \texttt{.tvj} 46.40~MB (100.0\%, 3.94 / 4.64~ms) \\
+Break-even $Q^* = T_{\text{build}} / \Delta T$ lands around 5--35 (Tesla) and 0.4--3 (Venturi)
+  & Measured $T_{\text{build}}$ divided by warm per-query savings
+  & Win11 + CachyOS
+  & \emph{Confirmed}: Tesla Clustered $Q^* = 5.8/6.4$ (vs.\ Tape) and $31.6/34.1$ (vs.\ \texttt{JsonMask}); Venturi E1 $Q^* = 0.39/0.49$ (vs.\ Tape) and $2.94/3.14$ (vs.\ \texttt{.tvj}) \\
+Ablating inner register mechanisms degrades or inverts cleanly
+  & \texttt{TANUKIJSON\_ABLATE\_*} + \texttt{VENTURI\_ABLATE\_*}
+  & Win11 + CachyOS
+  & \emph{Confirmed + nuance}: \texttt{ABLATE\_SOA=1} collapses \texttt{GROUP BY} $7.06\times / 4.00\times$; \texttt{ABLATE\_VAULT=1} drops E4 to $1.39\times / 0.79\times$; \texttt{ABLATE\_MASK=1} hurts unclustered ($2.18\times / 3.88\times$) yet speeds 5-block clustered on Win11 ($0.09\to 0.05$~ms) \\
+Dense 1T Tier~1 overcomes Stage-1 cost ($>2.5\times$ 1T gate)
+  & E2 1T 30\% / 100\% \texttt{SUM} vs.\ \texttt{Tape}
+  & Win11 + CachyOS
+  & \emph{Refuted on 1T / Confirmed MT}: 1T achieves $1.14\text{--}1.27\times$ (\textbf{FAIL} $\ge 2.5\times$ gate), while Tier~1 MT hits \textbf{33.98~GB/s} ($5.03\times$ vs.\ \texttt{simdjson}) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{Negative and mixed results are empirical constraints, not noise to hide.}
+Two entries in \Cref{tab:predictions} deliberately avoid clean wins:
+(i) in single-threaded E2, Stage-1 bitmasking plus decimal float/integer
+conversion keep 1T Tier~1 to $1.15\text{--}1.27\times$ (Win11) and
+$1.14\text{--}1.24\times$ (CachyOS), failing the pre-declared $\ge 2.5\times$
+1T gate (whereas parallel Tier~1 saturates memory bandwidth at 33.98~GB/s on
+Win11, $5.03\times$ \texttt{simdjson} threaded On-Demand); and (ii) toggling
+\texttt{TANUKIJSON\_ABLATE\_MASK=1} makes unclustered \texttt{Block-64K}
+$2.18\text{--}3.88\times$ slower ($4.22\to 9.22$~ms Win11; $5.32\to 20.62$~ms
+CachyOS) because Stage-2 scalar parsing must inspect all 781 surviving blocks,
+yet \emph{improves} 5-block \texttt{Clustered-64K} on Windows~11 from 0.09~ms
+to 0.05~ms (979.07~GB/s) because recompiling and running \texttt{JsonMask}
+per-block on only 0.26~MB (5 surviving blocks) costs more than scanning lines
+directly. Both findings sharpen \Cref{sec:regimes}.
+
+\paragraph{Cross-host population vs.\ universal bounds.}
+Measuring both Windows~11 (16-core Zen~4 desktop, warm NTFS cache) and CachyOS
+(5-core Zen~4 laptop-class, \texttt{tmpfs}) establishes that the pruning
+architecture, SoA cache behavior, and relative superiority of Venturi under
+dispersion transfer across OS and core count. Because absolute latencies depend on
+RAM channels, OS allocator behavior, and thermal envelopes~\cite{mytkowicz2009},
+two machines establish the \emph{shape} of the duality rather than a
+portable multiplier over arbitrary third machines.
+
+%% ============================================================================
+\section{Mathematical Foundations}
+\label{sec:math}
+%% ============================================================================
+
+We assemble here the analytical core adapted from \texttt{rgx-paper}
+\cite{yamaguchi2026diodic} together with the machine-checked invariants proven in
+core Lean~4 (\path{lean/TeslaVenturi/}, \Cref{app:lean}).
+
+\subsection{Hermetic in-slice equivalence on JSON packs}
+\label{sec:math:equiv}
+In direct NDJSON scanning, records arrive as contiguous UTF-8 byte lines delimited
+by \texttt{\textbackslash n} (optionally preceded by \texttt{\textbackslash r}).
+In a prepared \texttt{.tnkp}/\texttt{.tvj} pack, the builder concatenates document
+slices into numbered 16~MiB pack files without stripping internal escapes or
+transcoding JSON payloads, recording each document's \texttt{(pack\_id, offset,
+length, flags)} in \texttt{DocMeta}.
+
+\begin{definition}[Hermetic borrowed-slice searcher]
+\label{def:borrowed}
+Let $d \in \Sigma^*$ be a JSON document byte slice, let $\mathcal{P}(d, q)$ denote
+exact predicate satisfaction under query $q$ on $d$, and let $\mathcal{E}(d)$
+denote the canonical extracted value tuple. An execution path is
+\emph{hermetically in-slice equivalent} if reading borrowed slice $S[o : o+\ell]$
+from pack $p$ yields identical predicate truth and extracted values to reading $d$
+directly, with zero cross-document bleed across slice boundaries.
+\end{definition}
+
+\begin{theorem}[Pack-vs-direct JSON equivalence under canonical invariants]
+\label{thm:equivalence}
+Suppose every stored pack satisfies the boundary contracts of \Cref{tab:boundary}:
+(i) \path{cut_units} and \path{cut_ndjson_units} partition strictly at record or
+document boundaries so no multi-line record is split; (ii) zero-length or
+deleted slots carry \texttt{FLAG\_EMPTY} / \texttt{FLAG\_DELETED};
+(iii) \texttt{JsonSig512} signatures are monotone bit-unions over literal
+4-grams of length $\ge 4$ inside $d$; and (iv) \texttt{JsonMask} scans strictly
+within $d[0..\ell]$. Then every query evaluated through \texttt{PackStore}
+returns the exact multiset of matches and exact count parity as scanning the
+source corpus directly with the same predicate.
+\end{theorem}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Boundary conditions securing in-slice equivalence between direct JSON
+execution and \texttt{PackStore} / \texttt{VenturiStore} (\Cref{thm:equivalence}).}
+\label{tab:boundary}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}@{}}
+\toprule
+\textbf{Boundary case} & \textbf{Failure mode if unhandled} & \textbf{Mechanism in \texttt{tanukijson v0.3.1}} \\
+\midrule
+Empty / deleted slot & Spurious empty-line hit or out-of-bounds read & \texttt{DocMeta::FLAG\_EMPTY} / \texttt{FLAG\_DELETED} checked prior to unit admission \\
+CRLF vs.\ LF endings & Trailing \texttt{\textbackslash r} breaks anchored literal match & \path{trim_ndjson_line} strips trailing \texttt{\textbackslash r} identically in direct \& pack paths \\
+No trailing newline & Final NDJSON record dropped at EOF & \path{next_line} and \path{split_after_newline} emit EOF slice up to \texttt{bytes.len()} \\
+Extent coalescing & Merged extent crosses adjacent pruned docs & \path{Unit} keeps \texttt{first..last} doc list and scans/verifies strictly per \texttt{DocMeta} span \\
+\texttt{\textbackslash uXXXX} \& non-ASCII & \texttt{FLAG\_PURE\_ASCII} wrong if raw bytes mutated & Store builds flags via \path{build_sig512_with_flags}; Venturi uses Stage-1 \texttt{M\_esc} gate \\
+Unaligned UTF-8 writes & Multi-byte JSON value corrupted by unit split & \path{cut_ndjson_units} advances to next \texttt{\textbackslash n}; \path{cut_units} merges whole \texttt{DocMeta} records \\
+Concurrent store reload & Reader sees torn pack bytes mid-publish & Write+flush pack files before atomic manifest swap; old generations stay intact \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Coupled multi-scale diodicity and Amdahl's law}
+\label{sec:math:amdahl}
+Why must both storage pruning and register-tier pruning work together on unclustered
+or moderately selective packs? Extending \texttt{rgx-paper}'s Amdahl's-law~\cite{amdahl1967}
+lemma to JSON parsing:
+
+\begin{lemma}[Coupled multi-scale diodicity]
+\label{lem:amdahl}
+Let baseline direct query time partition into metadata/setup share $f_{\text{meta}}$,
+byte-scan share $f_{\text{scan}}$, and confirmation Stage-2 parse share $f_{\text{parse}}$
+with $f_{\text{meta}} + f_{\text{scan}} + f_{\text{parse}} = 1$. Suppose storage
+n-gram pruning drops surviving payload fraction to $p_{\text{hot}} \in (0,1]$ and
+microarchitectural prefiltering reduces candidate invocations by diodicity
+$D_i \ge 1$ while adding vector filter work $\tau_{\text{mask}}$. Then total
+speedup is bounded by
+\begin{equation}
+\label{eq:amdahl}
+S(p_{\text{hot}}, D_i) \le \frac{1}{\tau_{\text{mask}}\, p_{\text{hot}} + \dfrac{p_{\text{hot}}\, f_{\text{scan}}}{\kappa_{\text{io}}} + \dfrac{f_{\text{parse}}}{D_i}} ,
+\end{equation}
+where $\kappa_{\text{io}} = \beta_{\text{pack}}/\beta_{\text{direct}}$.
+\end{lemma}
+Two regimes follow immediately from \eqref{eq:amdahl}:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item If clustering makes $p_{\text{hot}} = 0.005$ (5 of 785 blocks hot),
+  $p_{\text{hot}}$ shrinks the scan denominator $200\times$ and per-block
+  \texttt{JsonMask} setup overhead ($\tau_{\text{mask}}$) becomes visible
+  ($0.09\to 0.05$~ms under \texttt{ABLATE\_MASK=1} on Win11).
+  \item Conversely, if uniform dispersion leaves $p_{\text{hot}} \approx 1$
+  (781 of 782 blocks hot), setting \texttt{ABLATE\_MASK=1} collapses $D_i \to 1$
+  on those surviving blocks and drops \texttt{Block-64K} latency directly back
+  onto $f_{\text{parse}}$ ($4.22\to 9.22$~ms Win11; $5.32\to 20.62$~ms CachyOS).
+\end{enumerate}
+
+\subsection{Query amortisation break-even under mutation}
+\label{sec:math:breakeven}
+\begin{theorem}[Amortisation break-even $Q^*(\mu)$]
+\label{thm:breakeven}
+Let a store construction cost $T_{\text{build}}$ save $\Delta T = T_{\text{direct}} -
+T_{\text{store}} > 0$ per query on clean data. Under a fractional corpus mutation
+rate $\mu \in [0,1)$ per $Q$-query window requiring rebuild of fraction
+$g(\mu) \in [0,1]$ (full rebuild $g(\mu)=1$ for immutable \texttt{.tnkp} packs;
+incremental hot-tail sealing $g(\mu)\approx \mu$ for Venturi), total cost breaks
+even iff
+\begin{equation}
+\label{eq:qstar}
+Q \ge Q^*(\mu) = \frac{g(\mu)\, T_{\text{build}}}{\Delta T} .
+\end{equation}
+As $\mu \to 1$ on small-to-medium streams without incremental append, full
+rebuild turns any prepared store into net overhead unless $g(\mu) \ll 1$ via
+append-only hot tails (\path{hot_tail.ndjson}).
+\end{theorem}
+
+\subsection{Soundness of in-register candidate suppression (abstract interpretation)}
+\label{sec:math:fnr}
+Let $\mathcal{L}(q) \subseteq \mathbb{N}$ be the exact set of byte offsets matching
+raw JSON query predicate $q$ in buffer $B$. Define a Galois abstraction
+$(\alpha, \gamma)$ mapping predicates $q$ onto fixed-width byte-class OR-of-ANDs
+conjunctions $M = \bigvee_{j=1}^m B_j$ (\texttt{JsonMask}) where each branch
+$B_j = \bigwedge_{t} (s_{j,t}, c_{j,t})$ tests \texttt{ByteClass} $c_{j,t}$ at
+offset $i + s_{j,t}$.
+
+\begin{definition}[Candidate admission and monotonicity]
+\label{def:candidates}
+Offset $i$ is admitted to the candidate set $\widehat{\mathcal{C}}(M, B)$ iff
+$\exists j \in \{1,\dots,m\},\; \forall (s, c) \in B_j,\; c(B[i+s]) = \top$.
+We say $M$ is a \emph{sound over-approximation} of $q$ iff
+$\mathcal{L}(q) \subseteq \widehat{\mathcal{C}}(M, B) = \gamma(\alpha(q))$.
+\end{definition}
+
+\begin{theorem}[Zero false negatives of \texttt{JsonMask}, \texttt{AndMask}, and \texttt{NumericRangeOp}]
+\label{thm:fnr}
+Assume canonical compact key-value serialization when syntactic mode is active:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item Every compiled \texttt{JsonMask} preserves $\mathcal{L}(q) \subseteq
+  \widehat{\mathcal{C}}(M, B)$; dropping or widening any single constraint $(s,c)$
+  strictly preserves inclusion (branch relaxation).
+  \item For multi-predicate \texttt{AndMask} queries over a line slice $L$,
+  $L$ matches the conjunction only if every component mask matches within $L$.
+  \item For \texttt{NumericRangeOp} compiled with
+  \texttt{assume\_plain\_integers == false}, the compiler restricts deciding mode
+  to strictly safe monotonic decimal prefixes ($>\!/\!\ge$ on $b \ge 0$,
+  $<\!/\!\le$ on $b < 0$) and emits bounded non-deciding fallback branches
+  containing \texttt{.}, \texttt{e}, or \texttt{E} so scientific or floating
+  representations suffer zero false negatives.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Row-pattern nibble cover}
+\label{sec:math:nibble}
+To evaluate arbitrary \texttt{ByteClass} sets inside SIMD registers without
+branching or 256-entry gathers, \texttt{tanukijson::tesla::mask} splits every
+byte $b \in [0,256)$ into low nibble $\ell(b) = b \bmod 16$ and high nibble
+$h(b) = \lfloor b/16 \rfloor$, compiling two 16-byte shuffle tables
+$(\mathrm{lo}, \mathrm{hi})$ such that $(\mathrm{lo}[\ell(b)] \mathbin{\&}
+\mathrm{hi}[h(b)]) \ne 0$ (\Cref{lst:nibble}).
+
+\begin{definition}[Valid 8-plane row-pattern cover]
+\label{def:nibble-cover}
+For predicate $c : \{0,\dots,255\} \to \mathbb{B}$, define high-nibble row mask
+$R_h = \{\ell \in \{0,\dots,15\} : c(16h+\ell)=\top\}$. A pair $(\mathrm{lo},
+\mathrm{hi}) \in [0,256)^{16}\times[0,256)^{16}$ is a \emph{valid 8-plane cover}
+of $c$ iff at most 8 distinct non-empty masks $R_h$ occur, each distinct non-empty
+$R_h$ maps to a unique plane $p(h) \in \{0,\dots,7\}$, bit $p$ of $\mathrm{hi}[h]$
+equals $[R_h \ne \emptyset \land p(h)=p]$, and bit $p$ of $\mathrm{lo}[\ell]$
+equals $[\exists h,\; p(h)=p \land \ell \in R_h]$.
+\end{definition}
+
+\begin{theorem}[8-plane nibble-cover exactness and disjunction soundness]
+\label{thm:nibble}
+\textup{(Lean: \path{TeslaVenturi.NibbleCover.nibbleCover_iff},
+\path{mask_disjunction_sound}, \path{branch_relaxation_sound}.)}\\
+Let $(\mathrm{lo},\mathrm{hi})$ be a valid 8-plane cover of $c$. Then for all
+$b \in \{0,\dots,255\}$,
+\[
+(\mathrm{lo}[\ell(b)] \mathbin{\&} \mathrm{hi}[h(b)]) \ne 0 \iff c(b) = \top .
+\]
+Moreover, if at most 8 distinct row patterns exist (\texttt{compile\_nibble\_cover}
+returns \texttt{Some}), the SIMD shuffle checks $c$ with zero approximation; if a
+9th distinct row mask occurs, \path{compile_nibble_cover} returns \texttt{None}
+and \texttt{MaskBranch} retains an exact \texttt{scalar\_terms} check after
+matching SIMD planes.
+\end{theorem}
+
+\subsection{All-or-nothing disjunctive 4-gram soundness}
+\label{sec:math:or}
+Each indexed unit or block carries a 64-byte aligned signature $\sigma(d) \in
+\{0,1\}^{512}$, reserving $\sigma(d)=\mathbf{0}$ as an unprunable sentinel
+(short lines $<4$~bytes or pure noise).
+
+\begin{theorem}[All-or-nothing disjunctive 4-gram soundness]
+\label{thm:or-prune}
+\textup{(Lean: \path{TeslaVenturi.DisjunctivePrune.containsQuery_sound},
+\path{containsAnyQuery_sound}, \path{drop_branch_unsound}.)}\\
+Let $Q = [q_1,\dots,q_m]$ be compiled signatures for an alternation
+$B_1 \lor \dots \lor B_m$, and define:
+\[
+\mathrm{contains\_any}(d, Q) \iff (Q=[]) \lor (\sigma(d)=\mathbf{0}) \lor
+(\exists j,\; (\sigma(d)\mathbin{\&} q_j)=q_j) .
+\]
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item \textbf{Soundness:} If every branch $B_j$ produces a sound query signature
+  $q_j$ contained in every matching document's $\sigma(d)$, then
+  $\mathrm{contains\_any}(d, Q)$ admits all matches with zero false negatives.
+  \item \textbf{Necessity (counterexample):} Dropping a single signature-less
+  branch $B_k$ ($<4$ literal bytes or pure noise) while pruning with the remaining
+  branches is unsound: Lean constructs an explicit witness document $d$ and
+  non-zero $\sigma(d)$ that matches $B_k$ yet is falsely rejected. Hence
+  \path{JsonMask::to_query_sigs512} returns \texttt{None} (zero-pruning stand
+  down) unless \emph{all} branches succeed.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Vertical permutation invariance and horizontal dispersion collapse}
+\label{sec:math:perm}
+\begin{theorem}[Vertical permutation invariance vs.\ horizontal collapse]
+\label{thm:perm-inv}
+\textup{(Lean: \path{TeslaVenturi.PermutationInvariance.vertical_bytes_perm_invariant},
+\path{horizontal_all_hot_of_every_block_hit}.)}\\
+Consider $R$ records, predicate $P$ with column width $w_{\text{pred}}$, and
+late-materialized projection width $w_{\text{proj}}$.
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item For any row permutation $\pi \in S_R$, vertical columnar bytes read
+  satisfy $\mathrm{VBytes}(\pi(R)) = R\, w_{\text{pred}} + |\{r : P(r)\}|\, w_{\text{proj}}
+  = \mathrm{VBytes}(R)$.
+  \item For any horizontal partition into $M$ blocks where every block intersects
+  at least one match, horizontal block pruning leaves $M/M$ blocks hot ($p_{\text{hot}}=1$).
+\end{enumerate}
+\end{theorem}
+
+\subsection{Stage-1 string-mask immunity, Subtree Vaulting, and schema lattice}
+\label{sec:math:vault}
+\begin{theorem}[Stage-1 depth immunity and Subtree Vaulting safety]
+\label{thm:vault}
+\textup{(Lean: \path{TeslaVenturi.SubtreeVault.vault_safe_skip},
+\path{masked_string_preserves_depth}.)}\\
+In a 64-byte structural word where string interiors are masked out by
+$M_{\text{str}}$ so tokens belong to $\{\mathrm{open},\mathrm{close},\mathrm{other}\}$:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1pt]
+  \item Arbitrary \texttt{\{\}} or \texttt{[]} tokens inside JSON string values
+  leave structural depth untouched.
+  \item Entering an unprojected subtree from parent depth $d_0$ at current
+  depth $d > d_0$, if $\mathrm{popcnt}(M_{\text{close}})$ satisfies
+  $d - \mathrm{popcnt}(M_{\text{close}}) > d_0$, then every byte offset inside the
+  64-byte block remains strictly at depth $> d_0$, so advancing
+  $d \leftarrow d + \mathrm{popcnt}(M_{\text{open}}) - \mathrm{popcnt}(M_{\text{close}})$
+  in $\mathcal{O}(1)$ instructions cannot overshoot the closing delimiter.
+\end{enumerate}
+\end{theorem}
+
+\begin{proposition}[Lossless type-promotion join-semilattice]
+\label{prop:lattice}
+\textup{(Lean: \path{TeslaVenturi.PermutationInvariance.colType_join_*}.)}\\
+The type set $\mathcal{T} = \{\mathrm{Null}, \mathrm{Bool}, \mathrm{Int},
+\mathrm{Float}, \mathrm{DictStr}, \mathrm{RawStr}, \mathrm{Mixed}\}$ with join
+$\sqcup$ defined by identity $\mathrm{Null}$, promotions
+$\mathrm{Int}\sqcup\mathrm{Float}=\mathrm{Float}$ and
+$\mathrm{DictStr}\sqcup\mathrm{RawStr}=\mathrm{RawStr}$, and absorbing top
+element $\mathrm{Mixed}$ (routing heterogeneous values into \texttt{\_residual})
+forms an associative, commutative, idempotent join-semilattice ensuring 100\%
+lossless reconstruction of arbitrary semi-structured JSON via
+\path{reconstruct_rows()}.
+\end{proposition}
+
+%% ============================================================================
+\section{Storage Architecture: Tesla \texttt{.tnkp} v2 Packs \& Venturi \texttt{.tvs} v2 Stripes}
+\label{sec:storage}
+%% ============================================================================
+
+\Cref{fig:tanuki-arch} depicts the integrated storage and runtime architecture of
+\texttt{tanukijson v0.3.1}, and \Cref{fig:stripe} contrasts the binary layouts of
+horizontal Tesla packs and vertical Venturi stripes.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+    cbox/.style={draw=gray!75,fill=gray!7,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=7.5mm},
+    tbox/.style={draw=tvblue,fill=tvblue!7,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=7.5mm},
+    vbox/.style={draw=venturiteal,fill=venturiteal!8,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=7.5mm},
+    ar/.style={-{Latex[length=1.8mm]},thick},
+    hd/.style={font=\small\bfseries,align=center}
+  ]
+  \node[cbox,text width=25mm] (in) at (14,14) {JSON / NDJSON\\(slice, disk, \texttt{mmap})};
+
+  % Core branch (top)
+  \node[hd] at (98,35) {Core Two-Stage Engine (opt-in free from \texttt{tesla}/\texttt{venturi})};
+  \node[cbox,text width=27mm] (s1) at (53,27) {\texttt{json\_scan::simd}\\64B/128B + \texttt{par} ($\ge$8~MiB)};
+  \node[cbox,text width=32mm] (s2) at (95,27) {\texttt{Tape} (8B/word) /\\\texttt{FlatArena} / \texttt{Arena}};
+  \node[cbox,text width=34mm] (od) at (139,27) {\texttt{TokenOndemand} /\\\texttt{LazyOndemand} + \texttt{KeyChoker}};
+  \draw[ar] (in) |- (s1);
+  \draw[ar] (s1) -- (s2);
+  \draw[ar] (s1) -- ++(0,6.5) -| (od);
+
+  % Tesla branch (middle)
+  \node[hd,text=tvblue] at (98,16) {Horizontal Tesla Axis (\texttt{src/tesla/})};
+  \node[tbox,text width=27mm] (np) at (53,8) {\texttt{NibblePrefilter} /\\\texttt{JsonMask} / \texttt{AndMask}};
+  \node[tbox,text width=32mm] (pb) at (95,8) {\texttt{PackBuilder} $\to$ v2 \texttt{.tnkp}\\(32B \texttt{DocMeta} + 64B \texttt{Sig})};
+  \node[tbox,text width=34mm] (pq) at (139,8) {\texttt{PackStore} (SoA n-gram prune\\+ \texttt{cut\_units} 64~KiB gap)};
+  \draw[ar,tvblue] (in) -- (np);
+  \draw[ar,tvblue] (np) -- (pb);
+  \draw[ar,tvblue] (pb) -- (pq);
+
+  % Venturi branch (bottom)
+  \node[hd,text=venturiteal] at (98,-3) {Vertical Venturi Axis (\texttt{src/venturi/})};
+  \node[vbox,text width=27mm] (v1) at (53,-11) {Tier~1 Projector\\(\texttt{SlimBitmasks} + Vault)};
+  \node[vbox,text width=32mm] (vcb) at (95,-11) {\texttt{ColumnBatch} SoA\\(2{,}048 rows, \texttt{DictGroupAcc})};
+  \node[vbox,text width=34mm] (v2) at (139,-11) {Tier~2 \texttt{VenturiStore} v2 \texttt{.tvs}\\(\texttt{ZoneMap}/Bloom + \texttt{\_residual})};
+  \draw[ar,venturiteal] (s1.south) -- ++(0,-2) -| (v1.north);
+  \draw[ar,venturiteal] (v1) -- (vcb);
+  \draw[ar,venturiteal] (vcb) -- (v2);
+  \draw[ar,tvblue,dashed] (pq.south) -- (v2.north);
+\end{tikzpicture}%
+}
+\caption{Implemented architecture of \texttt{tanukijson v0.3.1} (\texttt{494d19b}):
+Core Stage-1/2 engine (grey), horizontal Tesla Valve (blue), and vertical
+Venturi engine (teal), sharing SIMD Stage-1 masks and \texttt{JsonSig512}
+signatures.}
+\label{fig:tanuki-arch}
+\end{figure}
+
+\subsection{Tesla pack binary format (\texttt{JTKTVP01} / \texttt{JTKTVM02})}
+\label{sec:storage:tesla}
+Adapting the pack format of \texttt{rgx-tv}~\cite{yamaguchi2026diodic} to JSON
+(\path{src/tesla/pack.rs}), a Tesla store comprises numbered 16~MiB pack files
+(\path{DEFAULT_PACK_SIZE = 16~MiB}) preceded by a 32-byte \texttt{PackHeader}
+(\path{PACK_MAGIC = "JTKTVP01"}, \path{FORMAT_VERSION = 1}, \texttt{pack\_id},
+\texttt{doc\_count}, \texttt{content\_len}, and IEEE~802.3 \texttt{content\_crc32}
+over payload bytes) plus a central manifest (\path{MANIFEST_MAGIC = "JTKTVM02"},
+\path{MANIFEST_VERSION = 2}, backward-compatible on read with v1
+\path{"JTKTVM01"}).
+
+\paragraph{SoA Manifest v2 split vs.\ AoS v1.}
+Whereas v1 interleaved metadata and 64-byte n-gram signatures into a packed 93~B
+record (\texttt{V1\_ENCODED\_SIZE}), Manifest v2 separates them into two contiguous
+Structure-of-Arrays vectors:
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \texttt{docs\_meta: Vec<DocMeta>} --- 32~B \texttt{\#[repr(C)]} aligned
+  structs storing \texttt{doc\_id} (8~B), \texttt{pack\_id} (4~B),
+  \texttt{flags\_and\_pad} (4~B, carrying \texttt{FLAG\_EMPTY},
+  \texttt{FLAG\_DELETED}, \texttt{FLAG\_PURE\_ASCII}, \texttt{FLAG\_NO\_ESCAPES},
+  \texttt{FLAG\_IS\_OBJECT}, \texttt{FLAG\_NDJSON\_BLOCK}, and
+  \texttt{FLAG\_VALIDATED\_JSON}), \texttt{offset} (8~B), and \texttt{length} (8~B);
+  \item \texttt{ngrams: Vec<JsonSig512>} --- 64~B cache-line-aligned
+  (\texttt{\#[repr(C, align(64))]}) n-gram signatures (96~B/doc total).
+\end{itemize}
+Because n-gram pruning scans only \texttt{ngrams} without touching
+\texttt{docs\_meta} until a document survives, v2 achieves $1.5\times$ higher
+L2/DRAM density during filtering and feeds \texttt{prune\_by\_ngram\_any\_soa}
+with zero unaligned loads. To amortize $\mu_{\text{tv-doc}} = 75\%$ on short
+NDJSON records, \path{add_ndjson_blocks} (\path{DEFAULT_BLOCK_BYTES = 64~KiB})
+and \path{add_ndjson_clustered} index 64~KiB NDJSON chunks as single logical
+manifest entries carrying \texttt{FLAG\_NDJSON\_BLOCK}.
+
+\paragraph{Ingestion sniffing and SIMD CRC-32.}
+During ingestion, \path{build_sig512_with_flags} computes each unit's
+\texttt{JsonSig512}, high-bit ASCII cleanliness (\texttt{FLAG\_PURE\_ASCII}),
+and backslash absence (\texttt{FLAG\_NO\_ESCAPES}) in one linear pass. Integrity
+checksums (\path{crc32_ieee}) dynamically dispatch across x86\_64
+\texttt{AVX-512F}+\texttt{VPCLMULQDQ} (\path{crc32_vpclmul}),
+\texttt{PCLMULQDQ}+\texttt{SSE4.1} (\path{crc32_pclmul}), ARM64 \texttt{crc}
+instructions (\path{__crc32d}/\texttt{\_\_crc32b}), and portable slice-by-8
+lookup tables.
+
+\paragraph{Extent coalescing (\texttt{cut\_units}) and stack fast path.}
+After n-gram pruning, \texttt{PackPlan::build} partitions surviving records by
+\texttt{pack\_id} and merges nearby byte spans into coalesced I/O \texttt{Unit}s
+(\Cref{lst:cutunits}): consecutive extents separated by less than
+\texttt{MAX\_EXTENT\_GAP = 64~KiB} coalesce up to \texttt{UNIT\_BYTES = 1~MiB},
+are sorted longest-first (LPT) for \texttt{WorkerPool}, and use a zero-heap-allocation
+stack \texttt{[Unit; 16]} fast path when $\le 16$ units survive, allocating
+\texttt{ParserScratch} lazily only on unit paths that actually enter Stage-2
+confirmation.
+
+\subsection{Venturi shredded stripe format (\texttt{TNKVS002} / \texttt{TNKVC002})}
+\label{sec:storage:venturi}
+When vertical contraction replaces horizontal block pruning, Venturi Tier~2
+(\path{src/venturi/stripe.rs}, \path{src/venturi/store.rs}) shreds incoming
+JSON/NDJSON batches into immutable columnar stripes (\path{STRIPE_MAGIC = "TNKVS002"},
+\path{CATALOG_MAGIC = "TNKVC002"}, \path{DEFAULT_STRIPE_ROWS = 16_384}, backward
+compatible with v1) governed by \texttt{ShredConfig} (\path{max_columns = 64},
+\path{min_freq_pct = 5}, \path{dict_cardinality_limit = 256},
+\path{max_shred_depth = 2}, \path{build_raw_sig512 = true}).
+
+\paragraph{Physical encodings and sub-byte dictionary filters.}
+Integer columns select dynamically per stripe among \texttt{ENC\_RAW},
+\texttt{ENC\_FOR\_PACKED}, \texttt{ENC\_DELTA\_PACKED}, \texttt{ENC\_RLE}, and
+\texttt{ENC\_INT\_DICT}; low-cardinality strings select bit-packed dictionary
+codes (\texttt{DICT\_WIDTH\_1BIT}, \texttt{2BIT}, \texttt{4BIT}) queried via
+zero-copy bitwise word filters (\path{filter_1bit_words},
+\path{filter_2bit_words}, \path{filter_4bit_words}), and late-materialized integer
+lookups skip directly to surviving row positions via \texttt{SparseU64Reader}.
+
+\paragraph{Typed \texttt{ZoneMap}s, lossless \texttt{\_residual}, hot tail, and Lazy Cracking.}
+Every stripe column publishes a compact \texttt{ZoneMap} in \texttt{catalog.tvc}
+(\Cref{tab:col-types}): \texttt{U64}/\texttt{I64} carry
+\texttt{(min, max, null\_count, sum\_hint, bloom512)} enabling 0-byte
+\texttt{MIN/MAX/SUM} and Bloom equality pruning; \texttt{F64} adds
+\texttt{has\_nan}; \texttt{Bool} stores exact \texttt{true\_count}/\texttt{false\_count};
+\texttt{DictStr} stores \texttt{dict}, \texttt{present\_mask}, and a merged
+\texttt{JsonSig512}; \texttt{RawStr} carries length bounds plus a full-text
+\texttt{JsonSig512} bridge evaluated by \path{VenturiQuery::where_raw_contains};
+and unpromoted, deeply nested, or \texttt{Mixed}-type (\Cref{prop:lattice}) fields
+serialize compactly into \texttt{\_residual} for 100\% lossless
+\path{reconstruct_rows()}. Mutable appends land in \path{hot_tail.ndjson}
+(queried seamlessly alongside sealed stripes and auto-sealed at
+\texttt{set\_auto\_seal\_rows}), while \path{open_lazy} / \path{crack_columns} /
+\path{query_lazy} materialize only queried columns on first touch.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+    tbox/.style={draw=tvblue,fill=tvblue!7,rounded corners=1.2pt,align=left,inner xsep=4pt,inner ysep=2.5pt,minimum height=6mm},
+    sbox/.style={draw=venturiteal,fill=venturiteal!7,rounded corners=1.2pt,align=left,inner xsep=4pt,inner ysep=2.5pt,minimum height=6mm},
+    mbox/.style={draw=gray!75,fill=gray!6,rounded corners=1.2pt,align=left,inner xsep=4pt,inner ysep=2.5pt,minimum height=6mm},
+    ar/.style={-{Latex[length=1.6mm]},thick}
+  ]
+  % Left: Tesla Pack v2
+  \node[font=\small\bfseries,text=tvblue] at (43,35) {Tesla Pack v2 (\texttt{JTKTVP01} / \texttt{JTKTVM02})};
+  \draw[tvblue,thick,rounded corners=1.5pt] (2,-4) rectangle (84,31);
+  \node[tbox,text width=76mm] at (43,25.5) {\texttt{PackHeader} (32~B) \hfill [\texttt{magic, ver, pack\_id, crc32}]};
+  \node[mbox,text width=76mm] at (43,18.5) {Payload Slices / 64~KiB Blocks \hfill [verbatim UTF-8 JSON]};
+  \node[tbox,text width=76mm] at (43,11.5) {\texttt{docs\_meta: Vec<DocMeta>} \hfill [32~B SoA: off, len, flags]};
+  \node[tbox,text width=76mm] at (43,4.5) {\texttt{ngrams: Vec<JsonSig512>} \hfill [64~B SoA, align(64)]};
+  \node[mbox,text width=76mm] at (43,-1) {\texttt{cut\_units} I/O Plan \hfill [64~KiB gap merge, $\le$1~MiB LPT]};
+
+  % Right: Venturi Stripe v2
+  \node[font=\small\bfseries,text=venturiteal] at (131,35) {Venturi Shredded Stripe v2 (\texttt{TNKVS002} / \texttt{TNKVC002})};
+  \draw[venturiteal,thick,rounded corners=1.5pt] (90,-4) rectangle (172,31);
+  \node[sbox,text width=76mm] at (131,25.5) {\texttt{/id} \hfill [\texttt{DELTA/FOR} | \texttt{ZoneMap(min,max,bloom512)}]};
+  \node[sbox,text width=76mm] at (131,18.5) {\texttt{/status} \hfill [\texttt{1/2/4-bit Dict} | \texttt{present\_mask} + \texttt{sig512}]};
+  \node[sbox,text width=76mm] at (131,11.5) {\texttt{/latency\_us} \hfill [\texttt{INT\_DICT/FOR} | \texttt{sum\_hint} + \texttt{bloom512}]};
+  \node[tbox,text width=76mm] at (131,4.5) {\texttt{/msg} \hfill [\texttt{RawStr} + \textbf{\texttt{JsonSig512} (Tesla bridge)}]};
+  \node[sbox,text width=76mm] at (131,-1) {\texttt{\_residual} + \texttt{hot\_tail.ndjson} \hfill [lossless + opt-in CRC]};
+\end{tikzpicture}%
+}
+\caption{Physical binary contrast between horizontal Tesla v2 SoA packs
+(left, \texttt{JTKTVP01}/\texttt{JTKTVM02}) and vertical Venturi v2 shredded
+stripes (right, \texttt{TNKVS002}/\texttt{TNKVC002}).}
+\label{fig:stripe}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Implemented v2 physical encodings and \texttt{ZoneMap} pruning descriptors
+in \texttt{src/venturi/stripe.rs}.}
+\label{tab:col-types}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{ZoneMap Variant} & \textbf{Physical Encodings} & \textbf{Pruning Metadata} & \textbf{Zero-Data / Pruned Queries} \\
+\midrule
+\texttt{U64} / \texttt{I64} & \texttt{RAW}, \texttt{FOR\_PACKED}, \texttt{DELTA\_PACKED}, \texttt{RLE}, \texttt{INT\_DICT} & \texttt{(min, max, null\_count, sum\_hint, bloom512)} & $O(1)$ \texttt{MIN/MAX/SUM}, range bounds, Bloom point-lookup pruning \\
+\texttt{F64} & Aligned array + validity & \texttt{(min, max, null\_count, has\_nan, sum\_hint)} & Range pruning, \texttt{NaN}-aware bounds, metadata sums \\
+\texttt{Bool} & Packed bitmask & \texttt{(true, false, null\_count)} & Direct \texttt{COUNT}; skip stripe if \texttt{true\_count == 0} \\
+\texttt{DictStr} & Local dict + \texttt{1/2/4-bit} or \texttt{u8/u16} codes & \texttt{dict}, \texttt{present\_mask}, \texttt{null\_count}, \texttt{sig512} & Exact \texttt{=}, \texttt{!=}, \texttt{IN}, tokens $<4$~B \\
+\texttt{RawStr} & Offset vector + UTF-8 arena & \texttt{(min\_len, max\_len, null\_count)} + \textbf{\texttt{sig512}} & Length bounds + Tesla 4-gram free-text pruning \\
+\texttt{\_residual} & Compact JSON of unpromoted/mixed fields & \texttt{ResidualDescriptor} + lossless row reconstruction & 100\% lossless fallback via \path{reconstruct_rows()} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%% ============================================================================
+\section{Microarchitectural Tier: The Tesla Mask Pipeline, N-Gram Filter \& Venturi Projector}
+\label{sec:microarch}
+%% ============================================================================
+
+We examine the three register-tier engines that populate the $B/\beta$ and
+$1/D_i$ terms of \Cref{sec:theory}: the OR-of-ANDs \texttt{JsonMask} pipeline,
+the 512-bit 4-gram filter \texttt{JsonSig512}, and the Venturi Tier~1 laminar
+structural projector.
+
+\subsection{The OR-of-ANDs \texttt{JsonMask} SIMD pipeline}
+\label{sec:microarch:mask}
+Adapting \texttt{rgx}'s Teddy/Hyperscan-derived nibble mask~\cite{qiu2021teddy,hyperscan,yamaguchi2026diodic}
+for canonical JSON patterns (\path{src/tesla/mask.rs}), \texttt{JsonMask}
+compiles a finite alternation $\bigvee_{j=1}^m B_j$ of fixed-shift conjunctions
+(\Cref{fig:mask}) --- for example, matching either an exact literal key-value pair
+\texttt{"status":"error"} or a bounded latency band
+\texttt{"latency\_us":89[0-9][0-9](,|\})} --- into:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{\texttt{RANK}-ordered \texttt{singles}:} Exact byte checks sorted
+  by ascending corpus frequency (\texttt{RANK[b]}) so the rarest structural/value
+  bytes filter lanes first, shrinking intermediate candidate bitmasks early.
+  \item \textbf{8-plane \texttt{classes} (\texttt{compile\_nibble\_cover}):}
+  \texttt{ByteClass} sets (e.g.\ \texttt{[0-9]}, \texttt{[a-z0-9\_]}, or trailing
+  delimiters \texttt{b",\} \textbackslash t\textbackslash r\textbackslash n"})
+  compiled into two 16-byte tables $(\mathrm{lo}, \mathrm{hi})$ queried via
+  \texttt{\_mm256\_shuffle\_epi8} / \texttt{\_mm512\_shuffle\_epi8} (\texttt{eval\_branch\_16x4!})
+  and tested with bitwise \texttt{AND}.
+  \item \textbf{Exact \texttt{scalar\_terms} fallback:} Any class exceeding 8
+  distinct high-nibble rows falls back safely to per-candidate byte membership
+  after the SIMD prefix passes (\Cref{thm:nibble}).
+  \item \textbf{Multi-engine dispatch and zero-parse \texttt{decides}:} Vector
+  kernels dispatch across AVX-512BW, AVX2, ARM64 NEON, WASM \texttt{simd128},
+  and scalar SWAR. When every branch encodes canonical delimited fields with no
+  structural ambiguity (\texttt{mask.decides() == true}), \path{count_decided_lines}
+  and \path{extract_{u64,i64,f64,str}_after_key} resolve queries without invoking
+  a Stage-2 parser at all, hitting \textbf{17.31~GB/s} 1T on Win11 and
+  \textbf{49.47~GB/s} 10T on CachyOS (\path{docs/benchmarks.md}). Complex conjunctive
+  filters compose via \texttt{AndMask}, while integer intervals compile safely via
+  \texttt{NumericRangeOp}.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+    pbox/.style={draw=tvblue,fill=tvblue!7,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=8mm},
+    nbox/.style={draw=gray!75,fill=gray!6,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=8mm},
+    ar/.style={-{Latex[length=1.8mm]},thick}
+  ]
+  \node[nbox,text width=24mm] (b0) at (12,18) {32~B / 64~B\\Raw JSON Chunk};
+  \node[pbox,text width=32mm] (b1) at (47,18) {\texttt{RANK}-Ordered \texttt{singles}\\(\texttt{"status":"error"} bytes)};
+  \node[pbox,text width=33mm] (b2) at (87,18) {8-Plane Nibble Shuffle\\\texttt{lo[b\&0xF] \& hi[b>>4]} (\texttt{[0-9],\},})};
+  \node[pbox,text width=26mm] (b3) at (123,18) {OR-of-ANDs Merge\\$\bigvee_j B_j \to \text{hit mask}$};
+  \node[pbox,text width=28mm] (b4) at (156,18) {\texttt{decides()}: Count /\\Line Extract or Stage-2};
+
+  \node[nbox,text width=33mm] (drop) at (87,2) {0-bit lanes suppressed\\in register ($D_i=200.0\times$, zero branch)};
+  \draw[ar,tvblue] (b0) -- (b1);
+  \draw[ar,tvblue] (b1) -- (b2);
+  \draw[ar,tvblue] (b2) -- (b3);
+  \draw[ar,tvblue] (b3) -- (b4);
+  \draw[ar,tvblue,dashed] (b2) -- (drop);
+\end{tikzpicture}%
+}
+\caption{Microarchitectural OR-of-ANDs \texttt{JsonMask} pipeline
+(\texttt{src/tesla/mask.rs}), evaluating literals sorted by corpus rarity
+(\texttt{RANK}) and 8-plane nibble-covered byte classes inside AVX-512/AVX2 lanes.}
+\label{fig:mask}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Microarchitectural filtering regimes across predicate shapes on
+400{,}000 NDJSON records (51.21~MB), Host~A (Win11) and Host~B (CachyOS).}
+\label{tab:dio}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrl@{}}
+\toprule
+\textbf{Predicate shape} & \textbf{Mode} & \textbf{Win11 (1T)} & \textbf{Cachy (1T)} & \textbf{Admitted} & \textbf{Effective behavior} \\
+\midrule
+Fixed field literal (\texttt{1/200}) & \texttt{NibblePrefilter} & 3.76~ms (13.62~GB/s) & 9.92~ms (5.16~GB/s) & 2{,}000 & $D_i = 200.0\times$ before parser \\
+Mask-first + \texttt{KeyChoker} & \texttt{JsonMask + Choker} & 3.29~ms (15.59~GB/s) & 3.94~ms (12.99~GB/s) & 2{,}000 & Line slice carved only on hits \\
+Zero-parse literal count & \texttt{JsonMask::decides} & 2.96~ms (17.31~GB/s) & 3.28~ms (15.61~GB/s) & 2{,}000 & Zero Stage-2 parser invocations \\
+Alternation + char class & \texttt{JsonMask alt+class} & 6.85~ms (7.47~GB/s) & 7.71~ms (6.65~GB/s) & 8{,}368 & 8-plane \texttt{compile\_nibble\_cover} \\
+Clustered 64~KiB OR query & \texttt{PackStore OR (alt)} & 0.25~ms (203.12~GB/s) & 0.27~ms (191.45~GB/s) & 5{,}180 & 773/785 blocks pruned (0.68~MB read) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{The 512-bit diodic 4-gram filter (\texttt{JsonSig512})}
+\label{sec:microarch:ngram}
+For storage-level pruning inside \texttt{Manifest} v2 and Venturi
+\texttt{ZoneMap::RawStr}, \path{src/tesla/ngram.rs} compresses every non-noise
+4-byte window into a 512-bit (\texttt{[u64; 8]}, \texttt{\#[repr(C, align(64))]})
+Bloom-style signature (\Cref{lst:ngram}):
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{Byte rarity suppression:} A 256-entry \texttt{RANK} table weights
+  common whitespace/JSON punctuation high (\texttt{0x20}=255, \texttt{'e'}=249,
+  \texttt{':'}=226). Any 4-gram whose product $(r_0 r_1)(r_2 r_3)$ exceeds
+  \texttt{NOISE\_THRESHOLD\_COST = 3\_800\_000\_000} (out of $255^4 = 4{,}228{,}250{,}625$)
+  is suppressed at build time so ubiquitous structural delimiters never saturate
+  signature bits.
+  \item \textbf{Dual asymmetric hashing and bank splitting:} A single precomputed
+  \texttt{NGRAM\_LUT[256]} encodes rank, forward hash byte, reverse multiplicative
+  shift byte (\texttt{REV\_MUL = 0x517c\_c1b7\_2722\_0a95}), and a digit flag
+  (\texttt{b'0'..=b'9'}). Each surviving 4-gram sets two independent bits inside
+  a 256-bit bank: \texttt{base = 4} (upper 4 words) if any byte is an ASCII digit,
+  or \texttt{base = 0} (lower 4 words) otherwise --- isolating high-entropy numeric
+  tokens from alphabetic keys.
+  \item \textbf{Cache-line prefetch and vector subset tests:} \path{prune_by_ngram_any_soa}
+  and \path{prune_by_ngram_conj_soa} issue 4-ahead software prefetches
+  (\texttt{\_MM\_HINT\_T0}) over \texttt{Manifest::ngrams} and evaluate
+  $(d \mathbin{\&} q) == q$ in single AVX-512 (\texttt{\_mm512\_and\_si512}) or
+  pair-AVX2 checks, hoisting up to 8 disjunctive query signatures in registers.
+\end{itemize}
+
+\subsection{The Venturi Tier~1 laminar structural projector}
+\label{sec:microarch:venturi}
+Above $s \approx 15\%\text{--}35\%$ selectivity, on dense aggregations, or on
+single multi-megabyte JSON documents, Venturi Tier~1
+(\path{src/venturi/{plan,batch,projector}.rs}, \Cref{fig:venturi-tier1}) replaces
+per-row callbacks with four laminar register stages:
+\begin{enumerate}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{Syntax-immune Stage~1 (\texttt{SlimBitmasks}):} Computes
+  $M_{\text{str}}$, \texttt{bs\_block\_bits}, $M_{\text{open}}$, and
+  $M_{\text{close}}$ once in vector registers (\Cref{thm:vault}).
+  \item \textbf{RFC~6901 \texttt{ProjectionPlan}:} Compiles RFC~6901 JSON
+  Pointers~\cite{rfc6901} (alongside \texttt{tanukijson}'s RFC~9535
+  JSONPath~\cite{rfc9535} query layer, e.g.\ \path{/items/0/price}) into depth tables, with a 1-column
+  \path{try_find_field} NDJSON fast path and optional
+  \path{unique_keys_early_exit}.
+  \item \textbf{BMI2/\texttt{popcnt} Subtree Vaulting (\Cref{lst:vault}):}
+  \path{project_document_with_config} jumps 64-byte structural blocks at
+  $\mathcal{O}(1)$ cost per word whenever $d - \mathrm{popcnt}(M_{\text{close}}) > d_0$,
+  yielding \textbf{4.04$\times$} speedup over \texttt{Tape} on Windows~11 ($1.87\times$
+  on CachyOS) on a 36.39~MB single document.
+  \item \textbf{L1/L2 \texttt{ColumnBatch} SoA, \texttt{DictL1Slot}, and escape gating:}
+  Batch arrays default to \texttt{2048} rows (\texttt{DEFAULT\_BATCH\_ROWS},
+  $\sim$66.5~KiB, L1/L2-resident), repeating strings bypass hashing via a 1-slot
+  \texttt{DictL1Slot} cache, unescaped strings bypass \texttt{\textbackslash}
+  decoding via the \texttt{M\_esc} gate, and \texttt{DictGroupAcc} aggregates
+  without intermediate heap materialization.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+    vbox/.style={draw=venturiteal,fill=venturiteal!8,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=8mm},
+    nbox/.style={draw=gray!75,fill=gray!7,rounded corners=1.2pt,align=center,inner xsep=3.5pt,inner ysep=2.5pt,minimum height=8mm},
+    ar/.style={-{Latex[length=1.8mm]},thick},
+  ]
+  \node[nbox,text width=25mm] (in) at (13,18) {JSON / NDJSON\\(single or \texttt{\_par})};
+  \node[vbox,text width=30mm] (s1) at (47,18) {[1] Stage-1 Masks\\\texttt{SlimBitmasks} (\texttt{bs\_block})};
+  \node[vbox,text width=33mm] (s2) at (86,18) {[2] \texttt{ProjectionPlan}\\RFC~6901 + array indices};
+  \node[vbox,text width=35mm] (s3) at (86,2) {[3] Subtree Vaulting (BMI2)\\$\Delta d = \mathrm{popcnt}(M_{\text{open}})-\mathrm{popcnt}(M_{\text{close}})$};
+  \node[vbox,text width=40mm] (s4) at (133,18) {[4] \texttt{ColumnBatch} (2{,}048 rows)\\\texttt{DictL1Slot} + \texttt{SelectionMask}};
+
+  \draw[ar,venturiteal] (in) -- (s1);
+  \draw[ar,venturiteal] (s1) -- (s2);
+  \draw[ar,venturiteal] (s2) -- node[above,font=\scriptsize]{projected} (s4);
+  \draw[ar,venturiteal,dashed] (s2) -- node[right,font=\scriptsize]{unprojected subtree} (s3);
+  \draw[ar,venturiteal,dashed] (s3.west) -| node[below,pos=0.25,font=\scriptsize]{64~B skip} (s2.south west);
+\end{tikzpicture}%
+}
+\caption{Implemented Venturi Tier~1 laminar pipeline
+(\texttt{src/venturi/\{plan,batch,projector\}.rs}).}
+\label{fig:venturi-tier1}
+\end{figure}
+
+%% ============================================================================
+\section{Storage I/O, Memory Mapping, and Zero-Trust CRC Accounting}
+\label{sec:io}
+%% ============================================================================
+
+Both \texttt{PackStore} and \texttt{VenturiStore} expose three read backends
+(\texttt{InMemory}, \texttt{DiskFile}, and Unix-only \texttt{MmapBuf} via
+\path{MmapAdvice}), yet the transport design intentionally avoids unconditional
+memory mapping as the default disk path. Here we connect \texttt{rgx-paper}'s I/O
+findings~\cite{yamaguchi2026diodic} to JSON integrity checks.
+
+\subsection{The memory-mapping paradox inherited from \texttt{rgx-tv}}
+In the companion \texttt{rgx-tv} factorial benchmark~\cite{yamaguchi2026diodic}
+across 117 packs (1.87--1.89~GB, 93{,}234 files), memory-mapped search appeared
+$53.9\%$ faster inside an in-process timer only when unmapping was skipped
+(141.5~ms vs.\ 306.7~ms), yet measured identically on external command-line wall
+clock (348.9~ms vs.\ 342.1~ms) because the kernel deferred walking page tables
+until process teardown --- a classic observer effect~\cite{mytkowicz2009}. Across
+eight of nine separated factorial cells ($-j1, -j8, -j32$), parallel sequential
+buffered chunk streaming outperformed \texttt{mmap} by $-9.8\%$ to $-67.3\%$
+because touching unpopulated 4~KiB pages triggers $\sim 480{,}000$ minor page
+faults ($N_{\text{pages}}\cdot c_{\text{fault}}$), re-introducing a syscall-class
+scattering tax analogous to $\sigma_{\text{rec}} R$.
+
+Consequently, \texttt{tanukijson v0.3.1} routes disk I/O in
+\texttt{PackStore} and \texttt{VenturiStore} through coalesced
+\path{read_exact_at} reads into thread-local buffers via a 16-FD
+\texttt{BoundedFilePool}, offering \texttt{MmapBuf} only behind explicit opt-in
+(\path{open_mmap}) on Unix targets.
+
+\subsection{Opt-in \texttt{with\_verify\_crc} and zero-trust flags}
+A subtle I/O interaction arises between vertical storage contraction and
+cryptographic/CRC verification:
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item Every \texttt{.tnkp} pack header and \texttt{.tvs} stripe descriptor records an IEEE
+  CRC-32 computed via SIMD \path{crc32_vpclmul}/\path{crc32_pclmul}.
+  \item However, validating an entire 64~KiB block or full 16{,}384-row stripe
+  CRC on every selective read would force touching 100\% of stored payload bytes,
+  immediately erasing Venturi Tier~2's \textbf{0.11\% (0.05~MB / 46.40~MB)} read
+  contraction!
+  \item \texttt{VenturiStore} therefore keeps \path{with_verify_crc(bool)} opt-in
+  (defaulting to \texttt{false} on selective queries so \texttt{SparseU64Reader}
+  reads only targeted offsets while explicit integrity audits can enable hardware
+  VPCLMULQDQ checks at memory bandwidth), and validates every catalog filename
+  against path traversal on open.
+\end{itemize}
+Similarly, \texttt{DocMeta::FLAG\_PURE\_ASCII} and \texttt{FLAG\_NO\_ESCAPES} are
+trusted only as fast-path hints derived at ingestion by \path{build_sig512_with_flags};
+Stage-1 Venturi (\path{SlimBitmasks}) re-computes string and escape masks directly
+from the input stream so malformed external bytes cannot trigger buffer misindexing.
+
+%% ============================================================================
+\section{Empirical Evaluation on Dual Bare-Metal Hardware}
+\label{sec:eval}
+%% ============================================================================
+
+\subsection{Experimental setup and bare-metal two-host discipline}
+All numbers in this monograph were measured directly on bare-metal hardware
+using \texttt{rustc 1.100.1 (20ddd0171 2026-11-25)} and
+\path{RUSTFLAGS="-C target-cpu=native"} against \texttt{tanukijson v0.3.1}
+(\texttt{494d19b}). Consistent with our bare-metal measurement policy,
+\textbf{zero benchmarks were collected inside WSL2 or any hypervisor translation
+layer}:
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Host~A (Native Windows~11, 2026-12-12):} Microsoft Windows~11
+  Pro~N (\texttt{10.0.26300}, build~26300), AMD Ryzen~9~7950X3D (16~cores /
+  32~logical CPUs, AVX-512), NTFS temp storage (\path{scripts/bench-windows.ps1}).
+  \item \textbf{Host~B (Native CachyOS Linux, 2026-12-12):} CachyOS
+  (\texttt{Linux 7.3.8-1-cachyos x86\_64}), AMD Ryzen~7~255 w/ Radeon 780M
+  Graphics (5~cores / 10~threads, AVX-512), \texttt{tmpfs} \texttt{/tmp}.
+\end{itemize}
+Both machines also run head-to-head comparisons against upstream
+\texttt{simdjson} (\texttt{commit 0fd234a}, \path{SIMDJSON_IMPL=icelake},
+compiled with \texttt{clang++ 23.1.7} on Windows~11 and \texttt{g++ 16.2.1} on
+CachyOS) archived in \path{tanukijson/docs/benchmarks.md}. Every prefilter,
+pack, and columnar arm enforces exact hit-count or row-reconstruction parity
+against full RFC~8259 parsing.
+
+\subsection{Head-to-head vs.\ upstream \texttt{simdjson} and \texttt{json\_bench}}
+\Cref{tab:simdjson} summarizes the cross-host comparison against upstream
+\texttt{simdjson}, and \Cref{tab:json-bench} details the four in-repo corpora
+(\texttt{gltf}, \texttt{safetensors}, \texttt{tokenizer}, \texttt{config}).
+Across the 14-corpus VLDB~2019 suite, \texttt{tanukijson} leads \texttt{simdjson}
+(\texttt{icelake}) on every core geomean on both bare-metal OSes:
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{Stage~1 Structural Scan:} \textbf{19.58} vs.\ 18.11~GB/s on
+  Win11 ($1.08\times$, winning 12/14); \textbf{17.17} vs.\ 12.88~GB/s on CachyOS
+  ($1.33\times$).
+  \item \textbf{Full DOM Parse (\texttt{Tape}):} \textbf{3.63} vs.\ 3.58~GB/s
+  padded / 2.97~GB/s unpadded on Win11 ($1.01\times / 1.22\times$);
+  \textbf{3.32} vs.\ 2.96~GB/s padded / 2.70~GB/s unpadded on CachyOS
+  ($1.12\times / 1.23\times$).
+  \item \textbf{SIMD Minify and Compact Serialize:} \textbf{39.53} vs.\
+  37.76~GB/s (Win11) and \textbf{31.40} vs.\ 21.89~GB/s (CachyOS, $1.43\times$)
+  on minify; \textbf{3.72} vs.\ 2.23~GB/s ($1.67\times$, 14/14 wins on Win11)
+  and \textbf{3.75} vs.\ 2.19~GB/s ($1.71\times$, 13/14 wins on CachyOS) on
+  compact serialization.
+  \item \textbf{Analytical NDJSON (\texttt{ndjson\_400k}, 39.15~MB):} Multi-threaded
+  full \texttt{SUM} with \textbf{Venturi Tier~1 MT} reaches \textbf{33.98~GB/s}
+  on Win11 ($5.03\times$ over \texttt{simdjson} \texttt{od\_thr} at 6.75~GB/s)
+  and \textbf{8.86~GB/s} on CachyOS ($1.36\times$ vs.\ 6.50~GB/s); selective 0.5\%
+  reaches \textbf{114.18--119.30~GB/s} (Win11, $7.24\times$) and
+  \textbf{73.86~GB/s} (CachyOS, $4.17\times$) via \textbf{Tesla MT}, while
+  \textbf{Venturi Tier~2} reaches \textbf{2{,}563.38~GB/s} on Win11 ($162\times$
+  vs.\ \texttt{simdjson} 16T) and \textbf{216.14~GB/s} on CachyOS.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Head-to-head vs.\ upstream \texttt{simdjson} (\texttt{icelake},
+\texttt{0fd234a}) on Host~A (Windows~11, Ryzen~9~7950X3D) and Host~B (CachyOS,
+Ryzen~7~255) from \texttt{tanukijson/docs/benchmarks.md}.}
+\label{tab:simdjson}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\textbf{Workload} & \textbf{Win11 \texttt{tanuki}} & \textbf{Win11 \texttt{simdjson}} & \textbf{Cachy \texttt{tanuki}} & \textbf{Cachy \texttt{simdjson}} & \textbf{Notes} \\
+\midrule
+Stage~1 Scan (14-corpus geomean) & \textbf{19.58} & 18.11 & \textbf{17.17} & 12.88 & GB/s (\texttt{s1\_tok}) \\
+Full DOM Parse (14-corpus geomean) & \textbf{3.63} & 3.58 / 2.97 & \textbf{3.32} & 2.96 / 2.70 & GB/s (\texttt{Tape} vs.\ pad/unpad) \\
+SIMD Minify (14-corpus geomean) & \textbf{39.53} & 37.76 & \textbf{31.40} & 21.89 & GB/s (peak 49.27 / 45.37) \\
+Compact Serialize (14-corpus geomean) & \textbf{3.72} & 2.23 & \textbf{3.75} & 2.19 & GB/s (1.67$\times$ / 1.71$\times$) \\
+\texttt{find\_tweet} (\texttt{twitter.json}) & \textbf{17.42} & 16.15 & \textbf{14.04} & 13.61 & \texttt{Token} (Win) / \texttt{Lazy} (Cachy) \\
+JSON Pointer (\texttt{twitter} / \texttt{citm}) & \textbf{15.48 / 18.48} & 10.76 / 17.96 & \textbf{13.71 / 15.53} & 9.60 / 14.95 & \texttt{Lazy} / \texttt{Token} GB/s \\
+\texttt{ndjson\_400k} full \texttt{SUM} (MT) & \textbf{33.98} & 6.75 & \textbf{8.86} & 6.50 & \textbf{Venturi Tier~1 MT} (5.03$\times$ Win11) \\
+\texttt{ndjson\_400k} 0.5\% (MT Tesla) & \textbf{114.18--119.30} & 15.78 & \textbf{73.86} & 17.70 & \textbf{Tesla MT} (7.24$\times$ / 4.17$\times$) \\
+\texttt{ndjson\_400k} 0.5\% (Tier~2) & \textbf{2{,}563.38} & 15.78 & \textbf{216.14} & 17.70 & \textbf{Venturi Tier~2} (162$\times$ vs.\ 16T Win11) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Live \texttt{json\_bench} throughput (GB/s) on Host~A (Windows~11) and
+Host~B (CachyOS), \texttt{tanukijson v0.3.1} (\texttt{494d19b}).}
+\label{tab:json-bench}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Corpus (Bytes)} & \textbf{Stage~1} & \textbf{\texttt{bitmasks}} & \textbf{\texttt{Tape}} & \textbf{\texttt{FlatArena}} & \textbf{\texttt{to\_string}} & \textbf{\texttt{lazy-bm}} & \textbf{\texttt{token}} \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Host~A: Windows~11 Pro~N (Ryzen~9~7950X3D, \texttt{artifacts/bench-windows-7950x3d.txt})}} \\
+\texttt{gltf} (1{,}120{,}866) & 32.97 & 17.65 & 1.70 & 0.63 & 1.04 & 5.15 & --- \\
+\texttt{safetensors} (2{,}435{,}097) & 13.42 & 17.93 & 2.93 & 0.99 & 1.89 & 2.33 & 4.77 \\
+\texttt{tokenizer} (1{,}507{,}611) & 11.07 & 17.78 & 3.09 & 0.88 & 1.62 & 15.82 & 7.14 \\
+\texttt{config} (23{,}784) & 23.78 & 16.99 & 3.96 & 0.91 & 1.95 & --- & --- \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Host~B: CachyOS (Ryzen~7~255, \texttt{artifacts/bench-cachyos-ryzen7-255.txt})}} \\
+\texttt{gltf} (1{,}120{,}866) & 30.42 & 14.73 & 1.56 & 0.60 & 1.24 & 4.95 & --- \\
+\texttt{safetensors} (2{,}435{,}097) & 30.25 & 14.66 & 2.74 & 0.94 & 2.58 & 2.51 & 4.51 \\
+\texttt{tokenizer} (1{,}507{,}611) & 30.65 & 14.86 & 2.65 & 0.82 & 2.32 & 14.65 & 7.11 \\
+\texttt{config} (23{,}784) & 28.28 & 14.84 & 3.57 & 0.88 & 2.15 & --- & --- \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Live \texttt{tesla\_bench} and dual-host Tesla ablations}
+\label{sec:eval:tesla}
+\Cref{tab:tesla-main} reports live 1T \texttt{tesla\_bench} timings over 400{,}000
+NDJSON documents (51.21~MB) across Windows~11 and CachyOS, while
+\Cref{tab:tesla-ablation} isolates all three \texttt{TANUKIJSON\_ABLATE\_*}
+toggles. Four empirical signatures stand out identically across both hosts:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Manifest scale shift:} v2 \texttt{PerDoc} allocates 38.40~MB
+  (96~B/doc, 75\% of payload; 4.72~ms / 4.05~ms decode, 209.8~ms / 211.1~ms
+  build), whereas \texttt{Block-64K} shrinks the manifest $512\times$ to
+  \textbf{75.2~KB} (782 blocks; 0.028~ms / 0.008~ms decode, 25.1~ms / 39.1~ms
+  build).
+  \item \textbf{Uniform dispersion collapse:} Unclustered \texttt{Block-64K}
+  prunes only \textbf{1 of 782 blocks} (51.20~MB read) on both OSes, running
+  slower than stateless \texttt{JsonMask} (4.22~ms vs.\ 2.96~ms Win11; 5.32~ms
+  vs.\ 3.28~ms CachyOS).
+  \item \textbf{Clustered 64~KiB horizontal peak:} Clustering hot records cuts
+  reads to \textbf{0.26~MB} (780/785 blocks pruned), reaching
+  \textbf{589.93~GB/s} (0.09~ms) on Windows~11 and \textbf{550.92~GB/s} (0.09~ms)
+  on CachyOS, with build time 90.7~ms / 108.9~ms ($Q^* \approx 31.6\text{--}34.1$
+  vs.\ \texttt{JsonMask}).
+  \item \textbf{Ablation causal confirmation:} Setting
+  \texttt{ABLATE\_NGRAM=1} or \texttt{ABLATE\_CLUSTER=1} restores 51.20--51.21~MB
+  reads and degrades \texttt{Clustered-64K} by $45\times\text{--}77\times$
+  ($0.09\to 4.08\text{--}4.27$~ms Win11; $0.09\to 6.77\text{--}6.96$~ms
+  CachyOS). Conversely, \texttt{ABLATE\_MASK=1} degrades unclustered
+  \texttt{Block-64K} ($4.22\to 9.22$~ms Win11; $5.32\to 20.62$~ms CachyOS) yet
+  accelerates 5-block \texttt{Clustered-64K} on Windows~11 ($0.09\to 0.05$~ms,
+  979.07~GB/s; OR $0.25\to 0.10$~ms, 517.75~GB/s), proving Lemma~\ref{lem:amdahl}'s
+  prediction about $\tau_{\text{mask}}$ when $p_{\text{hot}} \to 0.005$.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Live 1T \texttt{tesla\_bench} across Host~A (Windows~11) and Host~B
+(CachyOS) on 400{,}000 NDJSON records (51.21~MB).}
+\label{tab:tesla-main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+\textbf{Arm / Mode (1T)} & \textbf{Win11 ms} & \textbf{Win11 GB/s} & \textbf{Cachy ms} & \textbf{Cachy GB/s} & \textbf{Pruning / Read} \\
+\midrule
+NDJSON \texttt{Tape} full parse & 15.86 & 3.23 & 17.23 & 2.97 & 51.21~MB (all docs) \\
+Scan NDJSON \texttt{Tape} & 21.44 & 2.39 & 22.96 & 2.23 & 51.21~MB (all docs) \\
+Scan NDJSON \texttt{Lazy} & 12.07 & 4.24 & 11.69 & 4.38 & 51.21~MB (\texttt{KeyChoker}) \\
+\midrule
+\texttt{NibblePrefilter} (line-first) & 3.76 & 13.62 & 9.92 & 5.16 & $D_i=200.0\times$, 2{,}000 hits \\
+\texttt{JsonMask} + Choker & 3.29 & 15.59 & 3.94 & 12.99 & 51.21~MB, 2{,}000 hits \\
+\texttt{JsonMask} + anchored \texttt{id} & 3.25 & 15.75 & 3.61 & 14.20 & 51.21~MB, 2{,}000 hits \\
+\texttt{JsonMask} \texttt{decides} (count) & 2.96 & 17.31 & 3.28 & 15.61 & 51.21~MB, 2{,}000 hits \\
+\texttt{JsonMask} alt+class \texttt{decides} & 6.85 & 7.47 & 7.71 & 6.65 & 51.21~MB, 8{,}368 hits \\
+\midrule
+\texttt{.tvj} PerDoc (uniform 1/200) & 2.93 & 17.46 & 2.95 & 17.34 & pruned 398k/400k, \textbf{49.57~MB} \\
+\texttt{.tvj} PerDoc (burst) & 1.77 & 28.99 & 1.21 & 42.39 & pruned 398k/400k, 0.26~MB \\
+\texttt{.tvj} Block-64K (uniform 1/200) & 4.22 & 12.15 & 5.32 & 9.63 & pruned \textbf{1/782}, \textbf{51.20~MB} \\
+\texttt{.tvj} Clustered-64K (uniform) & \textbf{0.09} & \textbf{589.93} & \textbf{0.09} & \textbf{550.92} & pruned 780/785, 0.26~MB \\
+\texttt{.tvj} Clustered-64K \texttt{OR} (alt) & 0.25 & 203.12 & 0.27 & 191.45 & pruned 773/785, 0.68~MB \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Dual-host \texttt{tesla\_bench} runtime ablations (ms and MB read) on
+Windows~11 and CachyOS.}
+\label{tab:tesla-ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{\texttt{.tvj} Arm (Win11 / CachyOS)} & \textbf{Baseline} & \textbf{\texttt{ABLATE\_NGRAM=1}} & \textbf{\texttt{ABLATE\_MASK=1}} & \textbf{\texttt{ABLATE\_CLUSTER=1}} \\
+\midrule
+PerDoc (uniform) & 2.93 / 2.95~ms (49.57~MB) & 11.15 / 15.59~ms (50.81~MB) & 2.66 / 4.69~ms (49.57~MB) & 2.95 / 4.27~ms (49.57~MB) \\
+PerDoc (burst) & 1.77 / 1.21~ms (0.26~MB) & 10.95 / 14.33~ms (50.81~MB) & 1.52 / 2.13~ms (0.26~MB) & 1.73 / 1.71~ms (0.26~MB) \\
+Block-64K (uniform) & 4.22 / 5.32~ms (51.20~MB) & 4.03 / 7.05~ms (51.21~MB) & 9.22 / 20.62~ms (51.20~MB) & 4.33 / 7.00~ms (51.20~MB) \\
+Clustered-64K (uniform) & 0.09 / 0.09~ms (0.26~MB) & 4.08 / 6.96~ms (51.21~MB) & 0.05 / 0.10~ms (0.26~MB) & 4.27 / 6.77~ms (51.20~MB) \\
+Clustered-64K OR (alt) & 0.25 / 0.27~ms (0.68~MB) & 8.54 / 13.42~ms (51.21~MB) & 0.10 / 0.24~ms (0.68~MB) & 8.88 / 12.51~ms (51.20~MB) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Live Venturi falsification suite (E1--E6) and ablations}
+\label{sec:eval:venturi}
+\Cref{tab:venturi-eval} evaluates the six Venturi falsification gates E1--E6
+on 400{,}000 unclustered NDJSON records (46.40~MB) and the 36.39~MB nested
+document, and \Cref{tab:venturi-ablation} isolates all four
+\texttt{VENTURI\_ABLATE\_*} switches:
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{E1, E3, E5, E6 PASS decisively on both OSes:} Venturi Tier~2 cuts
+  uniform 1/200 I/O from 46.40~MB (100.0\% in \texttt{.tvj Block-64K}) to
+  \textbf{0.05~MB (0.11\%)} in 0.02~ms (Win11) / 0.01~ms (CachyOS), with
+  0-byte metadata \texttt{MIN/MAX}; E3 matches all 2{,}000 pretty-printed
+  \texttt{\textbackslash u006fr} + shadowed-key documents in 1.48 / 1.96~ms; E5
+  lazily cracks 2 columns in 4.35 / 9.47~ms (0.02 / 0.01~ms \texttt{query\_lazy});
+  and E6 appends to \texttt{hot\_tail.ndjson} in 0.001 / 0.002~ms with exact
+  hybrid count \texttt{2{,}001}.
+  \item \textbf{Honest E2 1T FAIL vs.\ MT PASS, and E4 host split:} In 1T
+  \texttt{venturi\_bench}, Tier~1 hits $1.15\text{--}1.27\times$ (Win11) and
+  $1.14\text{--}1.24\times$ (CachyOS), failing the $\ge 2.5\times$ 1T gate,
+  whereas parallel Tier~1 reaches \textbf{33.98~GB/s} ($5.03\times$ vs.\
+  \texttt{simdjson} \texttt{od\_thr}). On the 36.39~MB single document (E4),
+  Subtree Vaulting passes $\ge 3\times$ on Win11 (\textbf{4.04$\times$}, 4.22 vs.\
+  17.04~ms) and lands \textbf{PARTIAL} at \textbf{1.87$\times$} on CachyOS
+  (8.67 vs.\ 16.25~ms).
+  \item \textbf{Ablations confirm every Venturi mechanism:}
+  \texttt{ABLATE\_SOA=1} degrades \texttt{GROUP BY} by $7.06\times$ (Win11) and
+  $4.00\times$ (CachyOS); \texttt{ABLATE\_VAULT=1} drops E4 from $4.04\times$ to
+  $1.39\times$ (Win11) and from $1.87\times$ to $0.79\times$ (CachyOS, slower
+  than \texttt{Tape}); \texttt{ABLATE\_ZONEMAP=1} forces \texttt{MIN/MAX} to
+  read 700{,}225~B instead of 0~B ($6.6\times / 15.8\times$ slower); and
+  \texttt{ABLATE\_ESC\_GATE=1} slows E3 by $+27\%$ (Win11) and $+22\%$ (CachyOS).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Live \texttt{venturi\_bench} E1--E6 results on Host~A (Windows~11) and
+Host~B (CachyOS), with honest parity-gated pass/fail/partial verdicts.}
+\label{tab:venturi-eval}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}l@{}}
+\toprule
+\textbf{Exp.} & \textbf{Host~A (Windows~11)} & \textbf{Host~B (CachyOS)} & \textbf{Target Gate} & \textbf{Verdict} \\
+\midrule
+E1 (1/200) & \textbf{0.02~ms}, \textbf{0.05~MB} (0.11\%) vs.\ \texttt{.tvj} 3.94~ms (46.40~MB); \texttt{MIN/MAX} 0.098~ms (0~B) & \textbf{0.01~ms}, \textbf{0.05~MB} (0.11\%) vs.\ \texttt{.tvj} 4.64~ms (46.40~MB); \texttt{MIN/MAX} 0.026~ms (0~B) & Read $<1$~MB ($<2\%$), $<0.50$~ms warm RAM & \textbf{PASS} \\
+E2 (1T dense) & 30\%: 25.46 / 23.49~ms (1.15--1.24$\times$ \texttt{Tape} 29.23~ms); 100\% \texttt{SUM}: 22.94~ms (1.27$\times$); \texttt{GROUP}: 28.04~ms & 30\%: 26.01 / 24.66~ms (1.14--1.20$\times$ \texttt{Tape} 29.68~ms); 100\% \texttt{SUM}: 23.87~ms (1.24$\times$); \texttt{GROUP}: 28.40~ms & $\ge 2.5\times$ vs.\ \texttt{Tape} (note: Tier~1 MT hits \textbf{33.98~GB/s}, 5.03$\times$ \texttt{simdjson}) & \textbf{FAIL (1T)} / \textbf{PASS (MT)} \\
+E3 (syntax) & \textbf{1.48~ms} (2{,}000 exact hits; \texttt{\textbackslash u006fr} + shadow keys) & \textbf{1.96~ms} (2{,}000 exact hits) & Zero FPs/FNs vs.\ \texttt{Tape} & \textbf{PASS} \\
+E4 (36.39~MB) & \textbf{4.22~ms} (8.63~GB/s, \textbf{4.04$\times$} vs.\ \texttt{Tape} 17.04~ms) & \textbf{8.67~ms} (4.20~GB/s, \textbf{1.87$\times$} vs.\ \texttt{Tape} 16.25~ms) & $\ge 3\times$ vs.\ \texttt{Tape} & \textbf{PASS (Win)} / \textbf{PARTIAL} \\
+E5 (Lazy) & Crack 2 cols: 4.35~ms (50 blobs); \texttt{query\_lazy}: \textbf{0.02~ms} & Crack 2 cols: 9.47~ms (50 blobs); \texttt{query\_lazy}: \textbf{0.01~ms} & Low-Q1 crack + columnar Q2+ & \textbf{PASS} \\
+E6 (Hot tail) & Append 0.001~ms; hybrid query \textbf{0.02~ms} (2{,}001 hits) & Append 0.002~ms; hybrid query \textbf{0.01~ms} (2{,}001 hits) & Exact parity + sub-ms read & \textbf{PASS} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\caption{Dual-host \texttt{venturi\_bench} ablations (Windows~11 / CachyOS)
+from \texttt{artifacts/venturi-ablation-*.txt}.}
+\label{tab:venturi-ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Metric (Win11 / CachyOS)} & \textbf{Baseline} & \textbf{\texttt{ABLATE\_SOA=1}} & \textbf{\texttt{ABLATE\_VAULT=1}} & \textbf{\texttt{ABLATE\_ZONEMAP=1}} & \textbf{\texttt{ABLATE\_ESC\_GATE=1}} \\
+\midrule
+E1 \texttt{MIN/MAX} (ms) & 0.098 / 0.026 & 0.064 / 0.049 & 0.133 / 0.028 & \textbf{0.645 / 0.410} & 0.058 / 0.052 \\
+E1 \texttt{MIN/MAX} bytes & \textbf{0 / 0} & 0 / 0 & 0 / 0 & \textbf{700{,}225 / 700{,}225} & 0 / 0 \\
+E2 30\% strict (ms) & 25.46 / 26.01 & \textbf{45.22 / 52.96} & 30.45 / 42.87 & 25.50 / 34.48 & 25.46 / \textbf{59.86} \\
+E2 100\% \texttt{SUM} (ms) & 22.94 / 23.87 & \textbf{38.25 / 46.22} & 28.37 / 40.40 & 22.96 / 32.55 & 23.38 / \textbf{53.49} \\
+E2 \texttt{GROUP BY} (ms) & 28.04 / 28.40 & \textbf{197.91 / 113.70} & 33.35 / 48.36 & 28.00 / 39.76 & \textbf{37.76} / 40.72 \\
+E3 Syntax (ms) & 1.48 / 1.96 & \textbf{2.79 / 3.08} & 1.83 / 2.14 & 1.47 / 1.96 & \textbf{1.88 / 2.40} \\
+E4 Giant 36~MB (ms) & 4.22 / 8.67 & 4.38 / 9.72 & \textbf{12.35 / 23.85} & 4.36 / 9.98 & 4.19 / 9.24 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% ============================================================================
+\section{Operating Regimes, Break-Even Phase Diagrams, and Decision Rules}
+\label{sec:regimes}
+%% ============================================================================
+
+\subsection{Winning conditions and break-even phase boundaries}
+Combining \Cref{prop:separation}, \Cref{thm:breakeven}, and \Cref{thm:perm-inv}
+yields sharp structural criteria telling a caller when to stay stateless, pack
+horizontally, or shred vertically:
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{Tesla stateless (\texttt{JsonMask}) wins} when records are
+  canonical, $Q=1$, selectivity obeys $s < s^* \approx 14\%$, and required
+  literals contain $\ge 4$ contiguous non-noise bytes.
+  \item \textbf{Tesla prepared (\texttt{.tnkp}/\texttt{.tvj} Clustered) wins}
+  for repeated ($Q > Q^* \approx 32\text{--}34$ warm RAM, or $Q \ge 1\text{--}2$
+  cold NVMe) free-text / raw substring queries over clustered logs or sparse
+  multi-kilobyte documents ($\bar{r} \ge 4\text{--}16$~KiB so $\mu_{\text{tv-doc}}
+  < 2.5\%$).
+  \item \textbf{Venturi Tier~1 wins} with zero build ($Q^* = 1$) whenever
+  $s > 15\%$, pretty-printing / \texttt{\textbackslash uXXXX} escapes occur,
+  aggregations (\texttt{SUM}/\texttt{GROUP BY}) dominate, or a single giant JSON
+  document requires skipping unprojected subtrees.
+  \item \textbf{Venturi Tier~2 (\texttt{.tvs}/\texttt{.tvc}) wins} at
+  $Q^* \approx 0.4\text{--}3.1$ even under \emph{uniform dispersion}, typed
+  range/Bloom queries, or append-only logs (\texttt{hot\_tail.ndjson}).
+\end{itemize}
+
+\Cref{fig:breakeven} plots cumulative execution time $T_{\text{total}}(Q) =
+T_{\text{build}} + Q \cdot T_{\text{query}}$ on Windows~11 from exact archived
+measurements, exposing the exact $Q^*$ break-even crossings, while
+\Cref{fig:phase} maps the full two-dimensional $(Q, s)$ plane.
+
+\begin{figure}[t]
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=2.4mm, y=0.34mm,
+    font=\footnotesize,
+    ar/.style={-{Latex[length=1.6mm]},thick}
+  ]
+  % Axes: Q from 0 to 40 (x), Total ms from 0 to 170 (y)
+  \draw[->] (0,0) -- (42,0) node[right]{$Q$ (queries)};
+  \draw[->] (0,0) -- (0,175) node[above]{Cumulative time $T_{\text{total}}(Q)$ [ms]};
+
+  % Grid & ticks
+  \foreach \q in {0,10,20,30,40}
+    \draw (\q,0) -- (\q,-3) node[below,font=\scriptsize]{\q};
+  \foreach \t in {0,50,100,150}
+    \draw (0,\t) -- (-0.8,\t) node[left,font=\scriptsize]{\t};
+
+  % Curves (Win11 400k warm RAM numbers):
+  % JsonMask direct: 2.96 * Q -> (0,0) to (40, 118.4)
+  \draw[thick,tvblue,dashed] (0,0) -- (40,118.4)
+    node[right,font=\scriptsize]{\texttt{JsonMask} direct ($2.96Q$)};
+
+  % .tvj Block-64K unclustered: 25.1 + 4.22 * Q -> at Q=34, 168.6
+  \draw[thick,gray!70!black,dotted] (0,25.1) -- (34,168.58)
+    node[above right,font=\scriptsize]{\texttt{.tvj Block-64K} unclustered ($25.1+4.22Q$)};
+
+  % Tape 1T (400k): 15.86 * Q -> stops at Q=10 (158.6)
+  \draw[thick,red!70!black] (0,0) -- (10.7,169.7)
+    node[above right,font=\scriptsize]{1T \texttt{Tape} ($15.86Q$)};
+
+  % Tesla Clustered-64K: 90.7 + 0.09 * Q -> (0,90.7) to (40,94.3)
+  \draw[very thick,tvblue] (0,90.7) -- (40,94.3)
+    node[right,font=\scriptsize]{Tesla \texttt{Clustered-64K} ($90.7+0.09Q$)};
+
+  % Venturi Tier 2 E1: 11.51 + 0.02 * Q -> (0,11.51) to (40,12.31)
+  \draw[very thick,venturiteal] (0,11.51) -- (40,12.31)
+    node[right,font=\scriptsize]{Venturi Tier~2 \texttt{.tvs} ($11.51+0.02Q$)};
+
+  % Break-even markers
+  \fill[venturiteal] (0.73,11.52) circle (1.3pt);
+  \fill[venturiteal] (2.94,11.57) circle (1.3pt);
+  \draw[->,venturiteal] (4.5,32) -- (2.94,12.8);
+  \node[align=left,font=\scriptsize,text=venturiteal] at (12.5,38)
+    {$Q^*_{\text{ven}}$: $0.39$ vs.\ \texttt{Tape}, $2.94$ vs.\ \texttt{.tvj}};
+
+  \fill[tvblue] (5.75,91.2) circle (1.3pt);
+  \fill[tvblue] (31.6,93.5) circle (1.3pt);
+  \draw[->,tvblue] (31.6,120) -- (31.6,95.2);
+  \node[align=center,font=\scriptsize,text=tvblue] at (30.5,127)
+    {$Q^*_{\text{clustered}} = 31.6$\\vs.\ \texttt{JsonMask} ($5.8$ vs.\ \texttt{Tape})};
+\end{tikzpicture}%
+}
+\caption{Cumulative-cost break-even curves ($T_{\text{total}}(Q) =
+T_{\text{build}} + Q\cdot T_{\text{query}}$) on Windows~11 bare metal
+(400{,}000 NDJSON records, warm RAM). Mirroring \texttt{rgx-paper}'s phase plot,
+amortizing prepared stores beats stateless scanning cleanly above $Q^*$, while
+unclustered \texttt{.tvj Block-64K} diverges vertically due to uniform dispersion.}
+\label{fig:breakeven}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+    x=1mm, y=1mm,
+    font=\footnotesize,
+  ]
+  \draw[thick] (15,5) rectangle (145,57);
+  \draw[dashed,gray!70] (80,5) -- (80,57);
+  \draw[dashed,gray!70] (15,29) -- (145,29);
+  \draw[dashed,gray!70] (15,17) -- (145,17);
+
+  \fill[venturiteal!8] (15.3,29.3) rectangle (79.7,56.7);
+  \fill[venturiteal!12] (80.3,29.3) rectangle (144.7,56.7);
+  \fill[tvblue!9] (15.3,5.3) rectangle (79.7,16.7);
+  \fill[tvblue!6] (80.3,5.3) rectangle (144.7,16.7);
+
+  \node[align=center,text=venturiteal!90!black] at (47.5,43)
+    {\textbf{VENTURI TIER~1 (Stateless SoA)}\\33.98~GB/s MT \texttt{SUM}, numeric ranges,\\dense scans ($s>25\%$), pretty-print};
+  \node[align=center,text=venturiteal!90!black] at (112.5,43)
+    {\textbf{VENTURI TIER~2 (\texttt{.tvs} Stripes)}\\Zone maps + Bloom + bit-packed SoA\\(0.11\% I/O under uniform dispersion)};
+  \node[align=center,gray!50!black] at (47.5,23)
+    {Transition zone (depends on $V_c$)};
+  \node[align=center,gray!50!black] at (112.5,23)
+    {Tesla loses here without clustering};
+  \node[align=center,text=tvblue] at (47.5,11)
+    {\textbf{TESLA STATELESS (\texttt{JsonMask})}\\74--119~GB/s MT, 0 build, 1-shot};
+  \node[align=center,text=tvblue] at (112.5,11)
+    {Clustered: \textbf{TESLA \texttt{.tnkp}} (551--590~GB/s 1T)\\Uniform / typed: \textbf{VENTURI TIER~2}};
+
+  \node[left,font=\scriptsize] at (14,56) {100\%};
+  \node[left,font=\scriptsize] at (14,29) {25\%};
+  \node[left,font=\scriptsize] at (14,17) {5\%};
+  \node[left,font=\scriptsize] at (14,6) {0\%};
+  \node[rotate=90,font=\footnotesize\bfseries] at (4,31) {Effective selectivity $s$};
+
+  \node[below,font=\scriptsize] at (47.5,4) {$Q = 1$ (one-shot / streaming)};
+  \node[below,font=\scriptsize] at (112.5,4) {$Q \gg 1$ (persistent / repeated)};
+  \node[below,font=\footnotesize\bfseries] at (80,-1.5) {Query reuse per mutation cycle $Q$};
+\end{tikzpicture}%
+}
+\caption{Phase-transition surface in the $(Q, s)$ plane uniting the
+implemented \texttt{tanukijson::tesla} and \texttt{tanukijson::venturi}
+layers.}
+\label{fig:phase}
+\end{figure}
+
+\subsection{Twelve-workload unified decision matrix and stand-down rules}
+\Cref{tab:matrix} synthesizes all twelve JSON query workloads supported in
+\texttt{tanukijson v0.3.1}, explicitly pairing each regime with the winning
+subsystem and API. Equally important are the \textbf{stand-down rules}:
+\begin{itemize}[leftmargin=1.6em,itemsep=1.5pt]
+  \item \textbf{Where Tesla stands down:} Uniformly dispersed short NDJSON rows
+  without reclustering (\texttt{Block-64K} reads 100\% of blocks), queries
+  with only $<4$~B fixed literals (\texttt{to\_query\_sigs512} returns
+  \texttt{None}), dense selectivities above $s^*$, pretty-printed / escaped JSON
+  requiring exact structural nesting, and single multi-megabyte JSON documents.
+  \item \textbf{Where Venturi stands down:} Ultra-wide dynamic schemas where
+  $V_c \to 1$ (\texttt{\_residual} saturates), hyper-selective canonical
+  one-shot log scans ($s < 0.01$) where stateless \texttt{JsonMask} sweeps at
+  74--119~GB/s without full Stage-1 bitmask generation, tiny payloads
+  ($<64$~KiB) where \texttt{TokenOndemand::at\_pointer} has lower fixed setup,
+  and full-document DOM serialization (\texttt{Tape}).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Unified decision matrix across 12 canonical JSON query workloads in
+\texttt{tanukijson v0.3.1}.}
+\label{tab:matrix}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+\textbf{\#} & \textbf{Workload / Query Pattern} & \textbf{Winner} & \textbf{Recommended API} & \textbf{Rationale} \\
+\midrule
+1 & Compact NDJSON, 1-shot, canonical literal $\ge 4$~B, $s<14\%$ & Tesla Stateless & \path{scan_ndjson_mask_slice_par} / \texttt{JsonMask} & 74--119~GB/s MT with zero build. \\
+2 & Cold-disk NDJSON, repeated free-text queries, clustered & Tesla \texttt{.tnkp} Clustered & \path{add_ndjson_clustered} + \path{PackStore::query_block_any} & $>98\%$ block pruning; 551--590~GB/s 1T. \\
+3 & Large docs ($\ge 16$~KiB), sparse literal search & Tesla \texttt{.tnkp} Per-Doc & \path{add_document} + \path{PackStore::query_any} & 96~B \texttt{DocMeta} $<0.6\%$; \texttt{cut\_units} skips holes. \\
+4 & Rare uniform hits (1/200) in short NDJSON, unclustered & Venturi Tier~2 & \path{VenturiStore} (\texttt{1-bit Dict} + \texttt{SparseU64Reader}) & Reads 0.11\% bytes (0.05~MB); 0.01--0.02~ms. \\
+5 & Dense scan ($s>15\%\text{--}35\%$) or aggregation (\texttt{SUM/GROUP BY}) & Venturi Tier~1/2 & \path{project_ndjson_par} / \texttt{ZoneMap} \texttt{sum\_hint} & 33.98~GB/s MT \texttt{SUM} (5.03$\times$ \texttt{simdjson}); 0~B \texttt{MIN/MAX}. \\
+6 & Numeric range/negation or $<4$~B tokens & Venturi Tier~1/2 & \texttt{ColumnBatch} or \texttt{ZoneMap} + \texttt{bloom512} & \texttt{JsonSig512} cannot model ranges or $<4$~B. \\
+7 & Pretty-printed JSON, \texttt{\textbackslash uXXXX} escapes, homonymous keys & Venturi Tier~1 & \path{project_stream} + \texttt{M\_esc} gate & Exact RFC~8259 semantics; zero raw-byte FPs. \\
+8 & Single giant JSON (36--100+~MB), few projected fields & Venturi Tier~1 & \path{project_document} (BMI2 Subtree Vaulting) & 4.04$\times$ vs.\ \texttt{Tape} on Win11 (1.87$\times$ CachyOS). \\
+9 & Continuously appended logs with repeated reads & Venturi Tier~2 & \path{append_ndjson} hot tail + auto-sealed stripes & 0.001~ms append, immediate hybrid visibility. \\
+10 & Mixed typed filter + free-text substring & Hybrid Venturi+Tesla & \path{where_raw_contains} + \texttt{JsonMask} & Typed/Bloom stripe prune + 4-gram text prune. \\
+11 & Single small payload ($<64$~KiB), 1--2 pointer lookups & Core \texttt{tanukijson} & \path{TokenOndemand::at_pointer} / \path{LazyOndemand} & 15.48--18.48~GB/s; zero batch setup. \\
+12 & Full DOM reconstruction (100\% keys, arbitrary order) & Core \texttt{tanukijson} & \path{parse_tape_into} or \path{parse} / \texttt{Arena} & $V_c \to 1$; no vertical contraction exists. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% ============================================================================
+\section{The Diode and Throat as a Design Instrument: The Five-Question Calculus}
+\label{sec:calculus}
+%% ============================================================================
+
+In \texttt{rgx-paper}~\cite{yamaguchi2026diodic}, the Tesla valve serves not merely
+as post-hoc telemetry vocabulary, but as a five-question generative calculus for
+designing asymmetric data pipelines. Unifying that calculus with Venturi's throat
+yields five diagnostic questions applicable to any byte-stream or structured
+analytical operator:
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{What flows?} Identify the concrete stream units ($R$ records,
+  byte slices, structural blocks, or columns) and separate forward matches ($s$)
+  from ambient noise ($1-s$ or $1-1/V_c$).
+  \item \textbf{Which baffles or throat stop/contract the unwanted flow?} Choose
+  whether asymmetry acts \emph{horizontally} (rejecting non-matching records
+  via branchless bit/nibble tests) or \emph{vertically} (narrowing cross-section
+  to active projected paths via structural vaulting or shredded columns).
+  \item \textbf{In what order do the stages fire?} Order filters by descending
+  marginal work avoided per cycle invested --- cheapest signature / zone map /
+  rarest byte check first --- ensuring $p_{\text{hot}}\, f_{\text{scan}}$ or
+  $1/V_c$ is paid before Stage-2 parsing.
+  \item \textbf{Where is the settlement or vault boundary?} Decide the exact
+  moment a raw or partial predicate becomes \emph{deciding} (zero further
+  confirmation, e.g.\ \texttt{JsonMask::decides}, \texttt{ZoneMap::sum\_hint})
+  versus admitting a downstream verifier, and guarantee zero false negatives on
+  that boundary.
+  \item \textbf{What upstream screen protects the expensive stage?} Protect
+  high-variance or per-record paths (Stage-2 parsing, OS file opening, CRC
+  checks, heap allocation) behind bounded pools, coarse SoA manifests, or opt-in
+  verification flags so metadata itself cannot recreate $\sigma_{\text{rec}} R$.
+\end{enumerate}
+
+\paragraph{Four worked derivations inside \texttt{tanukijson v0.3.1}.}
+\Cref{tab:calculus} traces how all four major subsystems of \texttt{tanukijson}
+drop directly out of applying the five-question calculus without ad-hoc patches.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\caption{The five-question Tesla--Venturi design calculus applied to four
+implemented subsystems of \texttt{tanukijson v0.3.1}.}
+\label{tab:calculus}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}@{}}
+\toprule
+\textbf{Question} & \textbf{\texttt{JsonMask} / \texttt{NumericRange}} & \textbf{\texttt{PackStore} (\texttt{.tnkp} v2)} & \textbf{\texttt{WorkerPool} + \texttt{BoundedFilePool}} & \textbf{Venturi T1 + T2 (\texttt{.tvs} v2)} \\
+\midrule
+1. What flows? & 32/64~B UTF-8 chunks & Packed slices / 64~KiB blocks & \texttt{Unit} extents / open file FDs & \texttt{SlimBitmasks} / projected columns \\
+2. Baffle / throat? & 8-plane nibble shuffle + \texttt{RANK} singles & Contiguous 64~B \texttt{JsonSig512} SoA & LPT \texttt{cut\_units} + 16-FD LRU cache & BMI2 Subtree Vault + 1/2/4-bit columns \\
+3. Stage order? & Rarest literal byte $\to$ class nibbles $\to$ scalar fallback & All-or-nothing 4-gram check $\to$ \texttt{cut\_units} $\to$ \texttt{JsonMask} & Longest extent first ($\le 1$~MiB, $<64$~KiB gap) & \texttt{ZoneMap}/\texttt{bloom512} $\to$ dict mask $\to$ \texttt{SparseU64} \\
+4. Settlement / vault? & \texttt{decides()} zero-parse count or line slice verify & Stack \texttt{[Unit; 16]} + per-\texttt{DocMeta} bounds & \texttt{BoundedFilePool} 16-FD ceiling ($L=\lambda W$) & \texttt{sum\_hint} / \texttt{M\_esc} gate / lossless \texttt{\_residual} \\
+5. Upstream screen? & \texttt{NOISE\_THRESHOLD} + \texttt{.eE} safe non-deciding fallback & \texttt{Block-64K} (512$\times$ smaller manifest) & Lazy \texttt{ParserScratch} only on survivors & Opt-in CRC verification (\texttt{false}) + \texttt{hot\_tail} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{What the calculus does not do.}
+The five-question calculus is a structural checklist, not an automated theorem
+prover or performance oracle. It does \emph{not} predict exact crossover points
+like $s^*$, does not guarantee whether per-block \texttt{JsonMask} setup
+outweighs line scan on 5 surviving clustered blocks (which required
+\texttt{ABLATE\_MASK=1} to discover), and never replaces parity gates or
+bare-metal ablations.
+
+%% ============================================================================
+\section{Threats to Validity}
+\label{sec:threats}
+%% ============================================================================
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Windows NTFS cache vs.\ CachyOS \texttt{tmpfs}:} Temp files on
+  Host~A reside in warm NTFS filesystem cache while Host~B runs on Linux
+  \texttt{tmpfs}. Cross-host absolute millisecond timings therefore fold OS page
+  allocation, CPU boost clocks, and memory controllers together
+  \cite{mytkowicz2009}, and cold-NVMe runs would widen the 46.40~MB vs.\
+  0.05~MB gap even further.
+  \item \textbf{\texttt{-C target-cpu=native} vs.\ portable distribution builds:}
+  Both bare-metal runs pass \path{RUSTFLAGS="-C target-cpu=native"} to match
+  upstream \texttt{simdjson}'s \texttt{-march=native} \texttt{icelake} build;
+  portable binaries still engage AVX-512/AVX2 vector kernels via runtime CPUID
+  dispatch but compile scalar tails with baseline SSE2/x86-64 instructions.
+  \item \textbf{Single-threaded \texttt{examples/} vs.\ multi-threaded harness:}
+  \texttt{tesla\_bench} and \texttt{venturi\_bench} isolate 1T execution (clearly
+  exposing the E2 1T FAIL), while parallel scaling (33.98~GB/s Venturi Tier~1 MT;
+  73.86--119.30~GB/s Tesla MT; 2{,}563.38~GB/s Tier~2) is verified in
+  \path{docs/benchmarks.md}.
+  \item \textbf{Minimum-of-rounds timing vs.\ heavy-tail distributions:}
+  Individual example benchmarks measure repeated release iterations on quiescent
+  machines; external cold-NVMe variance and multi-tenant interference are outside
+  this paper's warm-RAM scope.
+  \item \textbf{Synthetic dispersion vs.\ real production logs:} Our controlled
+  1/200 uniform and burst NDJSON streams isolate dispersion cleanly; highly
+  polymorphic API traces shift column promotion ratios toward \texttt{\_residual}.
+\end{enumerate}
+
+%% ============================================================================
+\section{Related Work}
+\label{sec:related}
+%% ============================================================================
+
+\paragraph{SIMD JSON parsing and selective access.}
+\texttt{simdjson}~\cite{langdale2019simdjson} pioneered two-stage branchless SIMD
+indexing and compact tape representation; \texttt{simdjson} On-Demand
+\cite{keiser2024ondemand} eliminated full tape materialization for selective
+navigations. Mison~\cite{li2017mison} and Pison~\cite{jiang2022pison}
+exploited structural bitmaps for speculative field jumps.
+\texttt{tanukijson v0.3.1} implements Stage-1 \texttt{SlimBitmasks}, 8~B/word
+\texttt{Tape}, \texttt{TokenOndemand}, and \texttt{LazyOndemand} in
+zero-dependency \texttt{std} Rust, extending Stage-1 bitmasks directly into
+Venturi Tier~1 BMI2 Subtree Vaulting and L1/L2 \texttt{ColumnBatch} SoA.
+
+\paragraph{Raw-byte prefiltering and diodic pack search.}
+Sparser~\cite{palkar2018sparser} demonstrated that SIMD raw-byte cascades can
+discard records faster than Stage-1 parsing while warning against escape and
+whitespace fragility. In regular-expression corpus search, \texttt{rgx-paper}
+(\texttt{rgx-tv})~\cite{yamaguchi2026diodic} built upon bit-sliced string
+filters~\cite{qiu2021teddy,hyperscan} to formalize the two-term transport model,
+8-plane nibble-cover exactness, OR-of-ANDs candidate suppression as an abstract
+interpretation~\cite{cousot1977abstract}, contiguous pack stores, and the
+memory-mapping teardown observer effect~\cite{mytkowicz2009}.
+\texttt{tanukijson::tesla} translates that horizontal architecture into JSON via
+\texttt{JsonMask}, \texttt{AndMask}, \texttt{NumericRangeOp},
+\texttt{JsonSig512} v2 SoA packs, and \texttt{cut\_units}, while exposing its
+vertical failure boundary.
+
+\paragraph{Columnar storage, zone maps, and adaptive cracking.}
+Dremel~\cite{melnik2010dremel} and Apache Parquet shred nested schemas into
+columnar stripes paired with Small Materialized Aggregates / zone
+maps~\cite{moerkotte1998sma,bloom1970}, while Database
+Cracking~\cite{idreos2007cracking} constructs physical columns incrementally on
+first touch. Rather than requiring an external OLAP engine, \texttt{Venturi}
+embeds bit-packed stripes, 512-bit Bloom filters, \texttt{sum\_hint}s, lossless
+\texttt{\_residual}, Lazy Cracking, and Tesla \texttt{JsonSig512} bridges inside
+a single self-contained JSON crate.
+
+%% ============================================================================
+\section{Conclusion and Reproducibility}
+\label{sec:conclusion}
+%% ============================================================================
+
+Across two bare-metal architectures (Windows~11 on Ryzen~9~7950X3D and CachyOS
+Linux on Ryzen~7~255, with zero WSL2 runs), \texttt{tanukijson v0.3.1}
+establishes the \textbf{Tesla--Venturi duality} as a practical, formally checked
+foundation for high-throughput JSON query systems. Adapting the entire diodic
+architecture of \texttt{rgx-paper} into \texttt{tanukijson::tesla} achieves
+\textbf{114.18--119.30~GB/s} MT on selective canonical NDJSON (73.86~GB/s on
+CachyOS) and \textbf{589.93 / 550.92~GB/s} 1T on clustered 64~KiB pack stores,
+while exposing exact structural limits under short-record manifest inflation
+(38.40~MB, 75\%) and uniform 1/200 dispersion (51.20~MB read across 781 of 782
+blocks). Completing the geometry with the orthogonal \textbf{Venturi} vertical engine
+slashes uniform 1/200 I/O to \textbf{0.05~MB (0.11\%)} in Tier~2
+(\textbf{2{,}563.38~GB/s} effective vs.\ \texttt{simdjson} 16T on Windows~11;
+216.14~GB/s on CachyOS), drives multi-threaded Tier~1 \texttt{SUM} to
+\textbf{33.98~GB/s} ($5.03\times$ \texttt{simdjson}), accelerates 36.39~MB
+single-document projection by \textbf{4.04$\times$} via Subtree Vaulting on
+Windows~11 ($1.87\times$ CachyOS), and enforces syntax immunity via Stage-1
+bitmasks and lossless \texttt{\_residual} reconstruction. Seventeen machine-checked
+Lean~4 theorems (core Lean~v4.35.0, zero \texttt{sorry}) certify the algebraic
+and safety invariants, and our five-question design calculus renders both
+axes systematically reusable.
+
+\paragraph{Reproducibility statement.}
+All Host~A (Windows~11) and Host~B (CachyOS) transcripts are archived under
+\path{artifacts/} (\path{artifacts/INDEX.md}) in
+\href{https://github.com/danalec/tesla-venturi}{\texttt{github.com/danalec/tesla-venturi}}
+and regenerate from
+\href{https://github.com/danalec/tanukijson}{\texttt{github.com/danalec/tanukijson}}
+(\texttt{v0.3.1} snapshot \texttt{494d19b}; ongoing releases \texttt{v0.9.0+},
+dual-licensed \texttt{AGPL-3.0-only} + commercial)
+with \path{RUSTFLAGS="-C target-cpu=native"} via \path{scripts/bench-windows.ps1},
+\texttt{json\_bench}, \texttt{tesla\_bench}, and \texttt{venturi\_bench} (along
+with \path{TANUKIJSON_ABLATE_*} and \path{VENTURI_ABLATE_*} runtime variables).
+All Lean~4 proofs in \path{lean/} build cleanly with \texttt{lake build} under
+\path{lean/lean-toolchain} (\texttt{leanprover/lean4:v4.35.0}).
+
+\appendix
+
+%% ============================================================================
+\section{Core Algorithms in \texttt{tanukijson v0.3.1}}
+\label{app:algos}
+%% ============================================================================
+
+Every listing below is extracted verbatim (pure ASCII) from
+\texttt{tanukijson v0.3.1} (\texttt{494d19b}): \Cref{lst:nibble,lst:orsig} from
+the \texttt{JsonMask} nibble compiler, \Cref{lst:ngram} from the 512-bit 4-gram
+encoder, \Cref{lst:cutunits} from the pack extent coalescer, and
+\Cref{lst:vault,lst:zonemap} from Venturi Tier~1 Subtree Vaulting and Tier~2
+\texttt{ZoneMap} pruning.
+
+\begin{lstlisting}[caption={8-plane row-pattern cover compiler in \texttt{tanukijson} (\texttt{src/tesla/mask.rs:80--107}).},label={lst:nibble}]
+pub fn compile_nibble_cover(class: &ByteClass) -> Option<([u8; 16], [u8; 16])> {
+    let (mut lo, mut hi, mut rows, mut n_rows) = ([0u8; 16], [0u8; 16], [0u16; 8], 0usize);
+    for (h, hi_slot) in hi.iter_mut().enumerate() {
+        let row_mask = (0..16usize)
+            .filter(|&l| class.contains(((h << 4) | l) as u8))
+            .fold(0u16, |m, l| m | (1u16 << l));
+        if row_mask == 0 { continue; }
+        let plane = match rows[..n_rows].iter().position(|&r| r == row_mask) {
+            Some(idx) => idx,
+            None if n_rows == 8 => return None,
+            None => { rows[n_rows] = row_mask; n_rows += 1; n_rows - 1 }
+        };
+        let bit = 1u8 << plane;
+        *hi_slot |= bit;
+        lo.iter_mut().enumerate().for_each(|(l, s)| {
+            if (row_mask & (1u16 << l)) != 0 { *s |= bit; }
+        });
+    }
+    Some((lo, hi))
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={All-or-nothing disjunctive 4-gram extraction (\texttt{src/tesla/mask.rs:454--489}).},label={lst:orsig}]
+pub fn to_query_sigs512(&self) -> Option<Vec<JsonSig512>> {
+    if self.branches.is_empty() { return None; }
+    let (mut out, mut singles, mut run) = (
+        Vec::with_capacity(self.branches.len()), [(0u8, 0u8); 256], [0u8; 256],
+    );
+    for b in &self.branches {
+        let n = b.singles.len();
+        if !(4..=256).contains(&n) { return None; }
+        singles[..n].copy_from_slice(&b.singles);
+        singles[..n].sort_unstable_by_key(|&(s, _)| s);
+        let (mut sig, mut rlen, mut prev) = (JsonSig512::default(), 0usize, None::<u8>);
+        for &(shift, byte) in &singles[..n] {
+            if let Some(p) = prev && shift != p.wrapping_add(1) {
+                run[..rlen].windows(4).for_each(|w| sig.insert_ngram(w));
+                rlen = 0;
+            }
+            run[rlen] = byte; rlen += 1; prev = Some(shift);
+        }
+        run[..rlen].windows(4).for_each(|w| sig.insert_ngram(w));
+        if sig.is_zero() { return None; }
+        out.push(sig);
+    }
+    Some(out)
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={512-bit 4-gram noise suppression and digit/non-digit bank split (\texttt{src/tesla/ngram.rs:70--88}).},label={lst:ngram}]
+pub fn insert_ngram(&mut self, gram: &[u8]) {
+    if gram.len() < 4 { return; }
+    let (r0, fm0, rm0, d0) = unpack(NGRAM_LUT[gram[0] as usize]);
+    let (r1, fm1, rm1, d1) = unpack(NGRAM_LUT[gram[1] as usize]);
+    let (r2, fm2, rm2, d2) = unpack(NGRAM_LUT[gram[2] as usize]);
+    let (r3, fm3, rm3, d3) = unpack(NGRAM_LUT[gram[3] as usize]);
+    if (r0 * r1) * (r2 * r3) > NOISE_THRESHOLD_COST as u32 { return; }
+    let (h1, h2) = (fwd_bit4_m(fm0, fm1, fm2, fm3), rev_bit4_m(rm0, rm1, rm2, rm3));
+    let base = if (d0 | d1 | d2 | d3) != 0 { 4 } else { 0 };
+    self.w[base + ((h1 >> 6) as usize)] |= 1u64 << (h1 & 63);
+    self.w[base + 2 + ((h2 >> 6) as usize)] |= 1u64 << (h2 & 63);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Extent-merging unit planner over SoA \texttt{DocMeta} (\texttt{src/tesla/pack.rs:471--502}).},label={lst:cutunits}]
+pub fn cut_units(files: &[u32], bounds: &[u32], meta: &[DocMeta]) -> Vec<Unit> {
+    let mut units = Vec::with_capacity(bounds.len());
+    for (p, w) in bounds.windows(2).enumerate() {
+        let (mut k, to) = (w[0] as usize, w[1] as usize);
+        while k < to {
+            let (first, start) = (k, meta[files[k] as usize].offset);
+            let mut end = start;
+            while k < to {
+                let f = &meta[files[k] as usize];
+                let f_end = f.offset.saturating_add(f.length);
+                if k > first
+                    && (f.offset < start
+                        || f.offset.saturating_sub(end) >= u64::from(MAX_EXTENT_GAP)
+                        || f_end.saturating_sub(start) > u64::from(UNIT_BYTES))
+                {
+                    break;
+                }
+                end = end.max(f_end);
+                k += 1;
+            }
+            units.push(Unit {
+                pack: p as u32, first: first as u32, last: k as u32,
+                start, len: end.saturating_sub(start),
+            });
+        }
+    }
+    units.sort_by_key(|u| core::cmp::Reverse(u.len));
+    units
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Subtree Vaulting over Stage-1 64-byte structural masks (BMI2/\texttt{popcnt} fast path).},label={lst:vault}]
+fn vault_subtree(m_open: &[u64], m_close: &[u64], mut word_idx: usize, d0: i32) -> (usize, usize) {
+    let mut depth: i32 = d0 + 1;
+    while word_idx < m_open.len() {
+        let closes = m_close[word_idx].count_ones() as i32;
+        if depth - closes > d0 {
+            depth += m_open[word_idx].count_ones() as i32 - closes;
+            word_idx += 1;
+            continue;
+        }
+        let mut events = m_open[word_idx] | m_close[word_idx];
+        while events != 0 {
+            let bit = events.trailing_zeros() as usize;
+            let mask = 1u64 << bit;
+            if (m_open[word_idx] & mask) != 0 { depth += 1; } else { depth -= 1; }
+            if depth == d0 { return (word_idx, bit + 1); }
+            events &= events - 1;
+        }
+        word_idx += 1;
+    }
+    (m_open.len(), 0)
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Venturi Tier~2 \texttt{ZoneMap} range, Bloom, dictionary, and Tesla 4-gram pruning (\texttt{src/venturi/stripe.rs:196--299}).},label={lst:zonemap}]
+pub fn may_satisfy_i64_eq(&self, t: i64, rc: u32) -> bool {
+    self.int_check(rc, |lo, hi, bf| {
+        (lo..=hi).contains(&i128::from(t))
+            && bf.is_none_or(|f| bloom512_may_contain(f, t as u64))
+    })
+}
+pub fn may_satisfy_raw_sigs(&self, queries: &[JsonSig512], row_count: u32) -> bool {
+    match self {
+        Self::RawStr { null_count, sig512, .. } => {
+            *null_count < row_count
+                && sig512.as_ref().is_none_or(|s| queries.is_empty() || s.contains_any_query(queries))
+        }
+        Self::DictStr { dict, present_mask, null_count, sig512 } => {
+            if *null_count >= row_count { return false; }
+            if queries.is_empty() { return true; }
+            if let Some(sig) = sig512 { return sig.contains_any_query(queries); }
+            dict.iter().enumerate().any(|(i, s)| {
+                ((present_mask[i >> 6] >> (i & 63)) & 1) != 0
+                    && build_sig512(s.as_bytes()).contains_any_query(queries)
+            })
+        }
+        _ => true,
+    }
+}
+\end{lstlisting}
+
+%% ============================================================================
+\section{Machine-Checked Proofs in Lean~4}
+\label{app:lean}
+%% ============================================================================
+
+The Lean~4 formalization lives in \path{lean/} (\texttt{leanprover/lean4:v4.35.0},
+core Lean only, zero Mathlib dependency). Running \texttt{lake build} compiles
+seven jobs cleanly with zero \texttt{sorry}, zero \texttt{admit}, and zero
+custom axioms; running \texttt{\#print axioms} across all seventeen exported
+theorems confirms strict dependence on Lean's standard core axioms
+(\texttt{propext}, \texttt{Quot.sound}, and \texttt{Classical.choice}).
+\Cref{tab:lean} indexes every theorem back to its module and paper claim.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Mapping between paper theorems and all seventeen machine-checked Lean~4
+symbols in \texttt{lean/TeslaVenturi/}.}
+\label{tab:lean}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+\textbf{Paper Ref.} & \textbf{Lean Module} & \textbf{Verified Theorem / Lemma Symbols} \\
+\midrule
+\Cref{thm:nibble} & \path{NibbleCover.lean} & \path{nibbleCover_iff}, \path{mask_disjunction_sound}, \path{branch_relaxation_sound} \\
+\Cref{thm:or-prune} & \path{DisjunctivePrune.lean} & \path{containsQuery_sound}, \path{containsAnyQuery_zero_doc}, \path{containsAnyQuery_empty_queries}, \path{containsAnyQuery_sound}, \path{drop_branch_unsound} \\
+\Cref{thm:vault} & \path{SubtreeVault.lean} & \path{depth_after_block}, \path{blockDelta_append}, \path{vault_safe_skip}, \path{masked_string_preserves_depth} \\
+\Cref{thm:perm-inv} & \path{PermutationInvariance.lean} & \path{vertical_bytes_perm_invariant}, \path{horizontal_all_hot_of_every_block_hit} \\
+\Cref{prop:lattice} & \path{PermutationInvariance.lean} & \path{colType_join_comm}, \path{colType_join_assoc}, \path{colType_join_idem}, \path{colType_join_null_left}, \path{colType_join_mixed_absorbing} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{thebibliography}{99}
+
+\bibitem{tesla1920}
+N.~Tesla.
+\newblock Valvular conduit.
+\newblock U.S.~Patent 1{,}329{,}559, Feb.~3, 1920.
+
+\bibitem{venturi1797}
+G.~B. Venturi.
+\newblock \emph{Recherches exp{\'e}rimentales sur le principe de la communication
+  lat{\'e}rale du mouvement dans les fluides, appliqu{\'e} {\`a}
+  l'explication de diff{\'e}rens ph{\'e}nom{\`e}nes hydrauliques}.
+\newblock Paris: Houel et Ducros, 1797.
+
+\bibitem{yamaguchi2026diodic}
+D.~A. Yamaguchi.
+\newblock The diodic search architecture: Regex search without per-file
+  metadata cost.
+\newblock Zenodo preprint, 2026.
+\newblock DOI~\href{https://doi.org/10.5281/zenodo.23453407}{10.5281/zenodo.23453407},
+  \url{https://zenodo.org/records/23453407}.
+
+\bibitem{langdale2019simdjson}
+G.~Langdale and D.~Lemire.
+\newblock Parsing gigabytes of {JSON} per second.
+\newblock \emph{The VLDB Journal}, vol.~28, no.~6, pp.~941--960, 2019.
+
+\bibitem{keiser2024ondemand}
+J.~Keiser and D.~Lemire.
+\newblock On-demand {JSON}: A better way to parse documents?
+\newblock \emph{Software: Practice and Experience}, vol.~54, no.~6,
+  pp.~1074--1086, 2024.
+
+\bibitem{li2017mison}
+Y.~Li, N.~R. Katsipoulakis, B.~Chandramouli, J.~Goldstein, and D.~Kossmann.
+\newblock Mison: A fast {JSON} parser for data analytics.
+\newblock \emph{Proc.\ VLDB Endow.}, vol.~10, no.~10, pp.~1118--1129, 2017.
+
+\bibitem{jiang2022pison}
+L.~Jiang and Z.~Zhao.
+\newblock Pison: A scalable {JSON} parser with speculation.
+\newblock In \emph{Proc.\ IEEE Int.\ Conf.\ Data Eng.\ (ICDE)}, 2022.
+
+\bibitem{palkar2018sparser}
+S.~Palkar, F.~Abuzaid, P.~Bailis, and M.~Zaharia.
+\newblock Filter before you parse: Faster analytics on raw data with {Sparser}.
+\newblock \emph{Proc.\ VLDB Endow.}, vol.~11, no.~11, pp.~1576--1589, 2018.
+
+\bibitem{qiu2021teddy}
+K.~Qiu, Y.~Chang, Y.~Hong, C.~Zhu, S.~Wang, and D.~Li.
+\newblock Teddy: A fast and configurable multi-pattern matching engine using
+  {SIMD} instructions.
+\newblock In \emph{Proc.\ 50th Int.\ Conf.\ Parallel Process.\ (ICPP)}, 2021,
+  Art.\ no.~20, pp.~1--11.
+
+\bibitem{hyperscan}
+X.~Wang, Y.~Hong, Y.~Chang, K.~Park, G.~Langdale, J.~Hu, and H.~Zhu.
+\newblock Hyperscan: A high performance multiple regex matching engine for
+  network security.
+\newblock In \emph{16th USENIX Symp.\ Netw.\ Syst.\ Design Implement.\
+  (NSDI)}, 2019, pp.~631--648.
+
+\bibitem{melnik2010dremel}
+S.~Melnik, A.~Gubarev, J.~J. Long, G.~Romer, S.~Shivakumar, M.~Tolton, and
+  T.~Vassilakis.
+\newblock Dremel: Interactive analysis of web-scale datasets.
+\newblock \emph{Proc.\ VLDB Endow.}, vol.~3, no.~1--2, pp.~330--339, 2010.
+
+\bibitem{idreos2007cracking}
+S.~Idreos, M.~L. Kersten, and S.~Manegold.
+\newblock Database cracking.
+\newblock In \emph{Proc.\ Conf.\ Innovative Data Syst.\ Res.\ (CIDR)}, 2007,
+  pp.~68--78.
+
+\bibitem{moerkotte1998sma}
+G.~Moerkotte.
+\newblock Small materialized aggregates: A light weight index structure for data
+  warehousing.
+\newblock In \emph{Proc.\ 24th Int.\ Conf.\ Very Large Data Bases (VLDB)}, 1998,
+  pp.~476--487.
+
+\bibitem{bloom1970}
+B.~H. Bloom.
+\newblock Space/time trade-offs in hash coding with allowable errors.
+\newblock \emph{Commun.\ ACM}, vol.~13, no.~7, pp.~422--426, 1970.
+
+\bibitem{cousot1977abstract}
+P.~Cousot and R.~Cousot.
+\newblock Abstract interpretation: A unified lattice model for static analysis
+  of programs by construction or approximation of fixpoints.
+\newblock In \emph{Proc.\ 4th ACM SIGACT-SIGPLAN Symp.\ Principles Program.\
+  Lang.\ (POPL)}, 1977, pp.~238--252.
+
+\bibitem{amdahl1967}
+G.~M. Amdahl.
+\newblock Validity of the single processor approach to achieving large scale
+  computing capabilities.
+\newblock In \emph{Proc.\ AFIPS Spring Joint Comput.\ Conf.}, 1967,
+  pp.~483--485.
+
+\bibitem{little1961}
+J.~D.~C. Little.
+\newblock A proof for the queuing formula $L=\lambda W$.
+\newblock \emph{Oper.\ Res.}, vol.~9, no.~3, pp.~383--387, 1961.
+
+\bibitem{kingman1962}
+J.~F.~C. Kingman.
+\newblock On queues in heavy traffic.
+\newblock \emph{J.\ R.\ Statist.\ Soc.\ B}, vol.~24, no.~2, pp.~383--392, 1962.
+
+\bibitem{halfinwhitt1981}
+S.~Halfin and W.~Whitt.
+\newblock Heavy-traffic limits for queues with many exponential servers.
+\newblock \emph{Oper.\ Res.}, vol.~29, no.~3, pp.~567--588, 1981.
+
+\bibitem{dai1995}
+J.~G. Dai.
+\newblock On positive {Harris} recurrence of multiclass queueing networks: A
+  unified approach via fluid limit models.
+\newblock \emph{Ann.\ Appl.\ Probab.}, vol.~5, no.~1, pp.~49--77, 1995.
+
+\bibitem{leboudec2001}
+J.-Y. Le~Boudec and P.~Thiran.
+\newblock \emph{Network Calculus: A Theory of Deterministic Queuing Systems for
+  the Internet}.
+\newblock Lecture Notes in Computer Science, vol.~2050. Springer, 2001.
+
+\bibitem{lwr1955}
+M.~J. Lighthill and G.~B. Whitham.
+\newblock On kinematic waves.\,II.\ A theory of traffic flow on long crowded
+  roads.
+\newblock \emph{Proc.\ R.\ Soc.\ Lond.\ A}, vol.~229, no.~1178, pp.~317--345,
+  1955.
+
+\bibitem{richards1956}
+P.~I. Richards.
+\newblock Shock waves on the highway.
+\newblock \emph{Oper.\ Res.}, vol.~4, no.~1, pp.~42--51, 1956.
+
+\bibitem{mytkowicz2009}
+T.~Mytkowicz, A.~Diwan, M.~Hauswirth, and P.~F. Sweeney.
+\newblock Producing wrong data without doing anything obviously wrong!
+\newblock In \emph{Proc.\ 14th Int.\ Conf.\ Architectural Support for
+  Programming Languages and Operating Systems (ASPLOS)}, 2009.
+
+\bibitem{rfc8259}
+T.~Bray.
+\newblock The {JavaScript Object Notation (JSON)} data interchange format.
+\newblock IETF RFC~8259, Dec.~2017.
+
+\bibitem{rfc6901}
+P.~Bryan, K.~Zyp, and M.~Nottingham.
+\newblock {JavaScript Object Notation (JSON)} pointer.
+\newblock IETF RFC~6901, Apr.~2013.
+
+\bibitem{rfc9535}
+S.~G{\"o}ssner, G.~Normington, and C.~Bormann.
+\newblock {JSONPath}: Query expressions for {JSON}.
+\newblock IETF RFC~9535, Feb.~2024.
+
+\end{thebibliography}
+
+\end{document}
